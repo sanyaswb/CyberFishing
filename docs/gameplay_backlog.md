@@ -20,6 +20,14 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-153 The tackle broke after the load was gone (P2, in progress)
+Found: 2026-11-29, agent's review of the line formulas (TK-413).
+Reproduce: overload the tackle until its stress is at 50%, then let go (or let the line go slack).
+Expected: nothing pulls the line — the stress fades and nothing breaks.
+Actual (before): the failure roll (every 500 ms, chance = stress) went on while the stress faded, ~1.4 s of rolls at
+up to 50%.
+Notes: `TackleStressAccumulator`: rolls and the guaranteed failure only while overloaded. game-cycle-check.
+
 ### G-152 The drag pays out by the fish's pull, not by its surplus over the hold (P2, in progress)
 Found: 2026-11-29, agent's review of the line formulas (TK-411).
 Reproduce: drag limit 3 kg, a fish pulling 4 kg away, the player holding the rod (hold capped at 3 kg).

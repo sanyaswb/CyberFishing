@@ -1575,6 +1575,32 @@ function runDragSlipByFishPullCheck() {
 
 runDragSlipByFishPullCheck();
 
+// TK-413: after an overload brings the stress to 50% and the load falls below the limit, the fading stress rolls no
+// failure even with a roll that always passes; under the overload it still rolls.
+function runFadingStressNoFailureCheck() {
+  const Accumulator = domainClass("TackleStressAccumulator", "src/game/domain/fishing/tackle_stress_accumulator.js");
+  const accumulator = new Accumulator();
+  const config = { stress: { capacity: 1, baseGainPerSecond: 0.45, recoveryPerSecond: 0.35, minStressToRoll: 0.01 },
+    failureRoll: { intervalMs: 500, chanceScale: 1 } };
+  const rng = { next: () => 0 };
+  const neverRolls = { next: () => 1 };
+  while (accumulator.getStressRatio() < 0.5) {
+    accumulator.update({ effectiveTensionKg: 2, mainTackleLimitKg: 1, dtSec: 0.05, config, rng: neverRolls });
+  }
+  for (let frame = 0; frame < 20; frame++) {
+    const fading = accumulator.update({ effectiveTensionKg: 0, mainTackleLimitKg: 1, dtSec: 0.05, config, rng });
+    if (fading.failureTriggered) throw new Error("TK-413: a fading stress without load breaks no tackle");
+  }
+  let overloadFailure = false;
+  for (let frame = 0; frame < 20 && !overloadFailure; frame++) {
+    overloadFailure = accumulator.update({ effectiveTensionKg: 2, mainTackleLimitKg: 1, dtSec: 0.05, config, rng })
+      .failureTriggered;
+  }
+  if (!overloadFailure) throw new Error("TK-413: an overloaded tackle still rolls its failure");
+}
+
+runFadingStressNoFailureCheck();
+
 function runFightScenario({
   name,
   equipment,

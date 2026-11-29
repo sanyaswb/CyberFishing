@@ -50,6 +50,17 @@ rule as something the next change can follow.
 
 <a id="i-25"></a>
 
+## I-35 · 2026-11-29 · tackle stress model … v0.52.90: the tackle broke with no load on it (TK-413)
+
+- **Seen:** the agent, in the second pass of the line review (N1); accepted by the owner.
+- **Cause:** `TackleStressAccumulator` rolled the failure every 500 ms with chance = stress whenever the stress was
+  above `minStressToRoll`, also while it faded after the load had fallen below the limit — a line could break with
+  zero tension, slack (TK-410) included.
+- **Fix (v0.52.91):** the rolls and the guaranteed failure happen only while the tackle is overloaded.
+- **Rule:** R33 (a state is produced by what causes it — no load, no failure).
+- **Check:** `game-cycle` (a fading 50% stress with a roll that always passes breaks nothing; an overload still rolls)
+  — fails on the old code.
+
 ## I-34 · 2026-11-29 · since the simplified fight model … v0.52.89: a slack line pulled fully, a held drag never slipped (TK-410, TK-411)
 
 - **Seen:** the agent, reviewing the line formulas at the owner's request (2026-11-29).

@@ -60,6 +60,14 @@ export class TackleStressAccumulator {
     });
     this.#lastFailureChance = failureChance;
 
+    // TK-413: the tackle fails only while it is overloaded; a stress that is fading after the load fell below the
+    // limit rolls no failure (nothing pulls the line then).
+    if (overloadKg <= 0) {
+      this.#rollTimerMs = 0;
+      this.#lastRollPassed = false;
+      return this.#result({ capacity, recoveryPerSecond, intervalMs });
+    }
+
     if (stressRatio >= 1) {
       this.#lastGuaranteedFailure = true;
       this.#lastFailureSource = "guaranteed";
