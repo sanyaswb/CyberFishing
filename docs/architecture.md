@@ -50,7 +50,8 @@ builds one object per pipeline stage for the session:
 - `FightFishMotionStage`: line-constrained fish motion;
 - `FightRodMovementStage`: rod pull, lateral rod control, stroke distance, movement within water and bounds;
 - `FightLineRecoveryStage`: line and stroke credit, reel-hold recovery, hard line limit;
-- `FightLandingTensionStage`: final tension, landing lift, landing frame;
+- `FightLandingTensionStage`: final tension, landing mode (spec 190: zone ease to the base, landing load, its end by
+  release / drag slip / overload), landing frame;
 - `FightStaminaFrameBuilder`: stamina frame;
 - shared by the stages: `FightLineConstraint` and `FightPoleSector`.
 

@@ -141,9 +141,12 @@ export class FightPhysicsOrchestrator {
     const maxTackleLoadKg = stressSystem.getEffectiveMaxTackleLoadKg() || 0;
     const rodLimitKg =
       stressSystem.getEffectiveRodMaxLoadKg() || maxTackleLoadKg;
+    // Spec 190 D6: while the fish is lifted (landing mode of the previous step) its states, motion and the water
+    // drift stand still — the fish motion stage runs with no time passing.
+    const fishFrozen = this.#landingTension.isLandingActive();
     const motion = pipelineFrame.run("update_fish_motion", () => this.#fishMotion.updateFishMotion({
-      dtMs,
-      dtSec,
+      dtMs: fishFrozen ? 0 : dtMs,
+      dtSec: fishFrozen ? 0 : dtSec,
       floatEntity,
       bounds,
       input: fightInput,
@@ -498,7 +501,6 @@ export class FightPhysicsOrchestrator {
       reelHoldMovementBlockReason: rodPullFrame.reelHoldMovementBlockReason,
       hardTensionBlocked: rodPullFrame.hardTensionBlocked,
       fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-      landingLiftResult: tensionResult.landingLift,
       landingFrame,
       staminaFrame,
       tensionResult,
@@ -685,6 +687,7 @@ export class FightPhysicsOrchestrator {
     this.#poleSector.reset();
     this.#staminaFrameBuilder.reset();
     this.#playerPressure.reset();
+    this.#landingTension.reset();
     this.#recoveryFishSlowdownPolicy.reset(
       this.#lineRecoveryFishSlowdownState,
     );
@@ -702,7 +705,7 @@ export class FightPhysicsOrchestrator {
     rodControlResult,
     rodControlMovementBlockReason,
     fishRetrieveResult,
-    landingLiftResult,
+    landingFrame,
     tensionResult,
     stressSystem,
     dragContext,
@@ -721,17 +724,17 @@ export class FightPhysicsOrchestrator {
     frame.fishTensionKg = tensionResult.fishTensionKg;
     frame.hardLineLimit = hardLineLimit;
     frame.holdTensionRatio = rodPullResult.holdTensionRatio;
-    frame.landingLiftActive = !!landingLiftResult?.active;
-    frame.landingLiftFishTensionKg = landingLiftResult?.fishTensionKg ?? 0;
-    frame.landingLiftGainKgPerSecond = landingLiftResult?.gainKgPerSecond ?? 0;
-    frame.landingLiftHoldKg = landingLiftResult?.liftHoldKg ?? 0;
-    frame.landingLiftInZone = !!landingLiftResult?.inLandingZone;
-    frame.landingLiftMaxKg = landingLiftResult?.liftMaxKg ?? 0;
-    frame.landingLiftProgressRatio = landingLiftResult?.progressRatio ?? 0;
-    frame.landingLiftSlowdownRatio = landingLiftResult?.slowdownRatio ?? 0;
-    frame.landingLiftSpeedRatio = landingLiftResult?.speedRatio ?? 0;
-    frame.landingLiftTackleLoadProgressRatio = landingLiftResult?.tackleLoadProgressRatio ?? 0;
-    frame.landingLiftWaterTensionKg = landingLiftResult?.waterFightTensionKg ?? 0;
+    const landingMode = landingFrame.mode;
+    frame.landingInZone = !!landingFrame.inLandingZone;
+    frame.landingActive = !!landingMode.active;
+    frame.landingLoadKg = landingMode.loadKg;
+    frame.landingStartKg = landingMode.startKg;
+    frame.landingFullKg = landingMode.fullKg;
+    frame.landingProgressRatio = landingMode.progressRatio;
+    frame.landingElapsedSec = landingMode.elapsedSec;
+    frame.landingDurationSec = landingMode.durationSec;
+    frame.landingZoneKg = landingMode.zoneActive ? landingMode.zoneKg : 0;
+    frame.landingEndReason = landingMode.endReason;
     frame.lineCanRelease = hasLineReserve(lineState);
     frame.lineDistanceMeters = lineState.distanceMeters;
     frame.lineReleasedThisFrameMeters = releaseResult.releasedMeters;

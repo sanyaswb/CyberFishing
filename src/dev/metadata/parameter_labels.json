@@ -607,37 +607,25 @@
     "label": "Максимальна landing distance махової",
     "description": "Верхня межа landing zone для махової вудки."
   },
-  "physics.fight.landing.catchZone.maxLoadWeightRatio": {
-    "label": "Максимальна вага для авто-зарахування",
-    "description": "Визначає, яку частку від допустимого навантаження снасті може мати риба для deterministic landing."
+  "physics.fight.landing.mode.baseBlendSec": {
+    "label": "Спад до бази в зоні вилову",
+    "description": "За скільки секунд навантаження риби в синій зоні без тяги спадає до її бази (пасивного опору)."
   },
-  "physics.fight.landing.lift.enabled": {
-    "label": "Підйом під час виведення (landing lift)",
-    "description": "Чи переноситься реальна вага риби в tension під час hold у landing zone."
+  "physics.fight.landing.mode.maxSec": {
+    "label": "Найдовший час вилову",
+    "description": "Час вилову риби, важкої як найслабша ланка снасті (з тягою в синій зоні від бази + тяги до повної ваги)."
   },
-  "physics.fight.landing.lift.liftWeightTensionRatio": {
-    "label": "Коефіцієнт ваги підйому",
-    "description": "Яка частка реальної ваги риби поступово переходить у tension при hold у landing zone."
+  "physics.fight.landing.mode.minSec": {
+    "label": "Найкоротший час вилову",
+    "description": "Нижня межа часу вилову для дуже легкої риби."
   },
-  "physics.fight.landing.lift.fastLiftTimeSeconds": {
-    "label": "Швидкий час підйому",
-    "description": "Базовий час набору landing lift до початку фінального уповільнення."
+  "physics.fight.landing.mode.timeRatioPower": {
+    "label": "Ступінь часу вилову",
+    "description": "Час = найдовший × (вага / снасть) ^ ступінь. Більше — легка риба виймається помітно швидше."
   },
-  "physics.fight.landing.lift.releaseTimeSeconds": {
-    "label": "Час спаду підйому",
-    "description": "За скільки секунд lift tension спадає після відпускання hold або виходу з landing zone."
-  },
-  "physics.fight.landing.lift.slowdownStartRatio": {
-    "label": "Початок уповільнення підйому",
-    "description": "Частка від найслабшої ланки снасті, після якої починається фінальне уповільнення. 0.8 означає старт уповільнення на 80% maxTackleLoadKg."
-  },
-  "physics.fight.landing.lift.endSpeedRatio": {
-    "label": "Фінальна швидкість підйому",
-    "description": "Частка від стартової швидкості в кінці landing lift. 0.08 означає 8% від швидкого старту."
-  },
-  "physics.fight.landing.lift.slowdownCurvePower": {
-    "label": "Крива уповільнення підйому",
-    "description": "Форма фінального уповільнення. Більше значення довше тримає швидкість і різкіше гальмує в самому кінці."
+  "physics.fight.landing.mode.curvePower": {
+    "label": "Крива вилову",
+    "description": "Ease-out навантаження до повної ваги: більше — швидший старт і повільніший кінець."
   },
   "physics.tackle.line.defaultMaxLoadKg": {
     "label": "Стандартна міцність ліски",

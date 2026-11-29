@@ -1,24 +1,75 @@
-import { LandingLiftReadinessPolicy } from "../../domain/fishing/landing_lift_readiness_policy.js";
-import { LandingLiftTensionCalculator } from "../../domain/fishing/landing_lift_tension_calculator.js";
 import { hasLineReserve } from "../../domain/fishing/line_state_queries.js";
+import { LandingModeCalculator } from "../../domain/fishing/landing_mode_calculator.js";
 import { LooseLineCalculator } from "../../domain/fishing/loose_line_calculator.js";
 import { RodSideTensionCompensation } from "../../domain/fishing/rod_side_tension_compensation.js";
 
-// Fight pipeline stages update_final_tension and resolve_landing_frame: the step's final tension including the
-// landing lift hold, and the landing frame with its lift readiness. Owns the lift hold of one fight session.
+const LANDING_OVERLOAD_EPSILON_KG = 0.000001;
+
+// Fight pipeline stages update_final_tension and resolve_landing_frame: the step's final tension and the landing
+// mode of spec 190. Owns the landing session of one fight: the zone ease to the fish's base (D2), the landing load
+// from base + hold to the full weight (D3), its end by release, drag slip or overload (D5–D7).
 export class FightLandingTensionStage {
-  #landingLiftCalculator = new LandingLiftTensionCalculator();
-  #landingLiftHoldKg = 0;
-  #landingLiftReadinessPolicy = new LandingLiftReadinessPolicy();
+  #landingCalculator = new LandingModeCalculator();
   #looseLineCalculator = new LooseLineCalculator();
   #config;
   #physicsConfig;
   #sideCompensation = new RodSideTensionCompensation();
   #sideReliefKg = 0;
+  // One landing session, reused every step (no per-step allocation).
+  #landing = {
+    inZone: false,
+    zoneActive: false,
+    zoneKg: 0,
+    zoneFromKg: 0,
+    active: false,
+    waitRelease: false,
+    startKg: 0,
+    fullKg: 0,
+    baseKg: 0,
+    elapsedSec: 0,
+    durationSec: 0,
+    loadKg: 0,
+    progressRatio: 0,
+    landed: false,
+    endReason: "none",
+  };
+  #readiness = { ready: false, reason: "not_in_zone" };
+  #tensionFrame = {
+    visibleTensionKg: 0,
+    totalTensionKg: 0,
+    rawTensionKg: 0,
+    rawTotalTensionKg: 0,
+    dragSlipping: false,
+  };
+  #landingFrame = {
+    inLandingZone: false,
+    landingDistanceMeters: 0,
+    lineDistanceMeters: Infinity,
+    shoreLandingDistanceMeters: Infinity,
+    mode: this.#landing,
+    tension: this.#tensionFrame,
+    readiness: this.#readiness,
+  };
 
   constructor({ config, physicsConfig }) {
     this.#config = config;
     this.#physicsConfig = physicsConfig;
+  }
+
+  // The landing mode of the previous step: while it lasts the fish is frozen (D6, the orchestrator and FightService
+  // read it before this step's stages).
+  isLandingActive() {
+    return this.#landing.active;
+  }
+
+  // A new fight starts outside landing (FightPhysicsOrchestrator.resetPlayerPullMotion at the fight start and exit).
+  reset() {
+    this.#endLanding("none");
+    const landing = this.#landing;
+    landing.inZone = false;
+    landing.waitRelease = false;
+    landing.landed = false;
+    this.#sideReliefKg = 0;
   }
 
   updateTension({
@@ -35,34 +86,29 @@ export class FightLandingTensionStage {
     pullInput,
     rodMotion,
   }) {
-    const landingLift = this.#updateLandingLift({
+    const landing = this.#updateLandingMode({
       dtSec,
-      pullInput,
+      pullHeld: !!pullInput?.pullHeld,
       forceData,
-      rodPullResult,
       fishRetrieveResult,
-      lineState,
       maxTackleLoadKg: stressSystem.getEffectiveMaxTackleLoadKg(),
     });
-    const calculatedTension = this.calculateTension({
+    const tensionResult = this.calculateTension({
       tensionSystem,
       stressSystem,
       forceData,
       rodPullResult,
       fishRetrieveResult,
       rodControlResult,
-      landingLift,
+      landing,
       dragContext,
       lineState,
       hardLineLimit,
       dtSec,
       rodMotion,
     });
-    this.#sideReliefKg = calculatedTension.rodSideReliefKg;
-    const tensionResult = {
-      ...calculatedTension,
-      landingLift,
-    };
+    this.#sideReliefKg = tensionResult.rodSideReliefKg;
+    tensionResult.landing = landing;
 
     const lineHasReserve = hasLineReserve(lineState);
     const canSlipDrag =
@@ -86,6 +132,7 @@ export class FightLandingTensionStage {
         this.#config.tension ||
         {},
     });
+    this.#resolveLandingOutcome({ landing, tensionResult, stressSystem });
     return tensionResult;
   }
 
@@ -96,7 +143,7 @@ export class FightLandingTensionStage {
     rodPullResult,
     fishRetrieveResult,
     rodControlResult,
-    landingLift,
+    landing = null,
     dragContext,
     lineState,
     hardLineLimit,
@@ -113,10 +160,11 @@ export class FightLandingTensionStage {
     );
     const baseTotalTensionKg =
       fishRetrieveResult.totalTensionKg ?? fishRetrieveResult.lineTensionKg;
-    const landingLiftActive = !!landingLift?.active;
+    const landingActive = !!landing?.active;
+    const zoneActive = !landingActive && !!landing?.zoneActive;
     // TK-410: a slack line carries only slackTensionKg — neither the fish nor the player pulls through it.
     const tensionConfig = this.#physicsConfig.getFightTensionConfig();
-    const slackMeters = landingLiftActive ? 0 : this.#looseLineCalculator.calculateActualSlackMeters({
+    const slackMeters = landingActive ? 0 : this.#looseLineCalculator.calculateActualSlackMeters({
       hasReel: lineState?.hasReel === true,
       playerHolding: !!rodPullResult?.active,
       releasedMeters: lineState?.releasedMeters,
@@ -126,19 +174,27 @@ export class FightLandingTensionStage {
     });
     const slackLine = slackMeters > 0;
     const slackTensionKg = Math.max(0, Number(tensionConfig.slackTensionKg) || 0);
-    const uncompensatedFishKg = slackLine
-      ? slackTensionKg
-      : landingLiftActive
-        ? landingLift.fishTensionKg
-        : baseFishTensionKg;
-    const uncompensatedHoldKg = slackLine || landingLiftActive
-      ? 0
-      : basePlayerHoldTensionKg + lateralTensionKg;
-    const uncompensatedTotalKg = slackLine
-      ? slackTensionKg
-      : landingLiftActive
-        ? landingLift.totalTensionKg
-        : Math.max(0, Number(baseTotalTensionKg) || 0) + lateralTensionKg;
+    const waterTotalKg = Math.max(0, Number(baseTotalTensionKg) || 0) + lateralTensionKg;
+    // Spec 190 D2: in the zone without a pull the fish loads the line with at most its eased base.
+    const zoneFishKg = zoneActive
+      ? Math.min(Math.max(0, Number(baseFishTensionKg) || 0), landing.zoneKg)
+      : 0;
+    let uncompensatedFishKg = baseFishTensionKg;
+    let uncompensatedHoldKg = basePlayerHoldTensionKg + lateralTensionKg;
+    let uncompensatedTotalKg = waterTotalKg;
+    if (slackLine) {
+      uncompensatedFishKg = slackTensionKg;
+      uncompensatedHoldKg = 0;
+      uncompensatedTotalKg = slackTensionKg;
+    } else if (landingActive) {
+      // Spec 190 D3: lifted out of the water, the line carries the landing load alone.
+      uncompensatedFishKg = landing.loadKg;
+      uncompensatedHoldKg = 0;
+      uncompensatedTotalKg = landing.loadKg;
+    } else if (zoneActive) {
+      uncompensatedFishKg = zoneFishKg;
+      uncompensatedTotalKg = Math.max(0, waterTotalKg - (Number(baseFishTensionKg) || 0)) + zoneFishKg;
+    }
     const rodSideReliefKg = this.#sideCompensation.calculate({
       previousReliefKg: this.#sideReliefKg, tensionKg: uncompensatedTotalKg,
       rodLimitKg: stressSystem.getEffectiveRodMaxLoadKg(), dtSec, rodMotion,
@@ -162,9 +218,8 @@ export class FightLandingTensionStage {
       lineHasReserve,
       dragLocked: dragContext.dragLocked,
       dragAlreadyResolved:
-        Number.isFinite(Number(fishRetrieveResult?.dragBlockedForceKg)),
-      shouldSlipDrag: !slackLine && !!fishRetrieveResult?.shouldSlipDrag,
-      landingLift,
+        !landingActive && Number.isFinite(Number(fishRetrieveResult?.dragBlockedForceKg)),
+      shouldSlipDrag: !slackLine && !landingActive && !!fishRetrieveResult?.shouldSlipDrag,
     });
     result.slackMeters = slackMeters;
     result.slackLine = slackLine;
@@ -174,129 +229,142 @@ export class FightLandingTensionStage {
     return result;
   }
 
-  #updateLandingLift({
-    dtSec,
-    pullInput,
-    forceData,
-    rodPullResult,
-    fishRetrieveResult,
-    lineState,
-    maxTackleLoadKg,
-  }) {
+  #updateLandingMode({ dtSec, pullHeld, forceData, fishRetrieveResult, maxTackleLoadKg }) {
+    const landing = this.#landing;
+    const config = this.#physicsConfig.getLandingModeConfig();
     const landingDistanceMeters = Number(forceData?.landingDistanceMeters) || 0;
     const rawShoreDistanceMeters = Number(forceData?.shoreLandingDistanceMeters);
     const shoreLandingDistanceMeters = Number.isFinite(rawShoreDistanceMeters)
       ? Math.max(0, rawShoreDistanceMeters)
       : Infinity;
-    const inLandingZone =
+    const inZone =
       landingDistanceMeters > 0 &&
       shoreLandingDistanceMeters <= landingDistanceMeters + 0.001;
-    const playerHoldActive = !!pullInput?.pullHeld;
-    const lift = this.#landingLiftCalculator.calculate({
-      previousLiftHoldKg: this.#landingLiftHoldKg,
-      fishWeightKg: this.#resolveFishWeightKg(forceData),
-      maxTackleLoadKg,
-      waterFightTensionKg:
-        fishRetrieveResult?.fishTensionKg ?? forceData?.fishTensionKg,
-      inLandingZone,
-      playerHoldActive,
+    const fishWeightKg = Math.max(0, Number(forceData?.fishWeightKg) || 0);
+    const baseKg = Math.min(fishWeightKg, Math.max(0, Number(forceData?.fishPassiveKg) || 0));
+    const fishTensionKg = Math.max(
+      0,
+      Number(fishRetrieveResult?.fishTensionKg ?? forceData?.fishTensionKg) || 0,
+    );
+    landing.inZone = inZone;
+    landing.baseKg = baseKg;
+    landing.landed = false;
+    if (!pullHeld) landing.waitRelease = false;
+    if (landing.active && (!pullHeld || !inZone)) {
+      this.#endLanding(!inZone ? "left_zone" : "released");
+    }
+    if (!inZone) {
+      landing.zoneActive = false;
+      landing.waitRelease = false;
+      return landing;
+    }
+    if (!landing.active && pullHeld && !landing.waitRelease) {
+      // D3: landing starts at the base + the player's hold of this moment.
+      const holdKg = Math.max(0, Number(fishRetrieveResult?.playerHoldTensionKg) || 0);
+      landing.active = true;
+      landing.zoneActive = false;
+      landing.fullKg = fishWeightKg;
+      landing.startKg = Math.min(fishWeightKg, baseKg + holdKg);
+      landing.elapsedSec = 0;
+      landing.durationSec = this.#landingCalculator.resolveDurationSec({
+        fishWeightKg,
+        maxTackleLoadKg,
+        config,
+      });
+      landing.endReason = "none";
+    } else if (landing.active) {
+      landing.elapsedSec += Math.max(0, Number(dtSec) || 0);
+    }
+    if (landing.active) {
+      landing.loadKg = this.#landingCalculator.calculateLoadKg({
+        startKg: landing.startKg,
+        fullKg: landing.fullKg,
+        elapsedSec: landing.elapsedSec,
+        durationSec: landing.durationSec,
+        config,
+      });
+      landing.progressRatio = landing.fullKg > 0 ? Math.min(1, landing.loadKg / landing.fullKg) : 1;
+      return landing;
+    }
+    if (pullHeld) {
+      // After a drag slip the fish fights as always until the player lets go (D6, D8).
+      landing.zoneActive = false;
+      return landing;
+    }
+    if (!landing.zoneActive) {
+      landing.zoneActive = true;
+      landing.zoneFromKg = Math.max(baseKg, fishTensionKg);
+      landing.zoneKg = landing.zoneFromKg;
+    }
+    landing.zoneKg = this.#landingCalculator.blendToBaseKg({
+      currentKg: landing.zoneKg,
+      fromKg: landing.zoneFromKg,
+      baseKg,
       dtSec,
-      config: this.#physicsConfig.getLandingLiftConfig(),
+      config,
     });
+    return landing;
+  }
 
-    this.#landingLiftHoldKg = lift.liftHoldKg;
-    return lift;
+  // D6/D7: a slipping drag ends landing (the fish fights again until the player lets go); a load past the weakest
+  // part breaks it at once; the full weight held for the whole landing time lands the fish.
+  #resolveLandingOutcome({ landing, tensionResult, stressSystem }) {
+    if (!landing.active) return;
+    if (tensionResult.shouldSlipDrag) {
+      this.#endLanding("drag_slip");      landing.waitRelease = true;
+      return;
+    }
+    const weakestLimitKg = Math.max(0, Number(stressSystem.getEffectiveMaxTackleLoadKg()) || 0);
+    if (landing.loadKg > weakestLimitKg + LANDING_OVERLOAD_EPSILON_KG) {
+      stressSystem.breakFromOverload("landing_overload");
+      this.#endLanding("overload");
+      landing.waitRelease = true;
+      return;
+    }
+    if (landing.elapsedSec >= landing.durationSec) landing.landed = true;
+  }
+
+  #endLanding(reason) {
+    const landing = this.#landing;
+    landing.active = false;
+    landing.zoneActive = false;
+    landing.elapsedSec = 0;
+    landing.loadKg = 0;
+    landing.progressRatio = 0;
+    landing.endReason = reason;
   }
 
   buildLandingFrame({ forceData, lineState, tensionResult } = {}) {
-    const lift = tensionResult?.landingLift || {};
+    const frame = this.#landingFrame;
     const rawLineDistanceMeters = Number(lineState?.distanceMeters);
-    const lineDistanceMeters = Number.isFinite(rawLineDistanceMeters)
+    frame.lineDistanceMeters = Number.isFinite(rawLineDistanceMeters)
       ? Math.max(0, rawLineDistanceMeters)
       : Infinity;
     const rawShoreDistanceMeters = Number(forceData?.shoreLandingDistanceMeters);
-    const shoreLandingDistanceMeters = Number.isFinite(rawShoreDistanceMeters)
+    frame.shoreLandingDistanceMeters = Number.isFinite(rawShoreDistanceMeters)
       ? Math.max(0, rawShoreDistanceMeters)
       : Infinity;
-    const landingDistanceMeters = Math.max(
+    frame.landingDistanceMeters = Math.max(
       0,
       Number(forceData?.landingDistanceMeters) || 0,
     );
-    const tensionFrame = Object.freeze({
-      visibleTensionKg: Math.max(0, Number(tensionResult?.tensionKg) || 0),
-      supportedTensionKg: Math.max(
-        0,
-        Number(tensionResult?.totalTensionKg) || 0,
-      ),
-      totalTensionKg: Math.max(0, Number(tensionResult?.totalTensionKg) || 0),
-      rawTensionKg: Math.max(0, Number(tensionResult?.rawTensionKg) || 0),
-      rawTotalTensionKg: Math.max(
-        0,
-        Number(tensionResult?.rawTotalTensionKg) || 0,
-      ),
-      shouldSlipDrag: !!tensionResult?.shouldSlipDrag,
-      dragSlipping: !!tensionResult?.shouldSlipDrag,
-    });
-    const readiness = this.#resolveLandingReadiness({
-      landingLiftFrame: lift,
-      tensionFrame,
-    });
-
-    return Object.freeze({
-      inLandingZone: !!lift?.inLandingZone,
-      landingDistanceMeters,
-      lineDistanceMeters,
-      shoreLandingDistanceMeters,
-      lift,
-      tension: tensionFrame,
-      readiness,
-    });
-  }
-
-  #resolveLandingReadiness({ landingLiftFrame, tensionFrame }) {
-    const config = this.#physicsConfig.getLandingLiftConfig() || {};
-    if (this.#landingLiftReadinessPolicy?.evaluate) {
-      return this.#landingLiftReadinessPolicy.evaluate({
-        landingLiftFrame,
-        tensionFrame,
-        config,
-      });
-    }
-
-    const liftMaxKg = Math.max(0, Number(landingLiftFrame?.liftMaxKg) || 0);
-    const liftHoldKg = Math.max(0, Number(landingLiftFrame?.liftHoldKg) || 0);
-    const supportedTensionKg = Math.max(
-      0,
-      Number(tensionFrame?.supportedTensionKg) || 0,
-    );
-    return Object.freeze({
-      ready:
-        config.enabled === false ||
-        (
-          !!landingLiftFrame?.inLandingZone &&
-          !!landingLiftFrame?.playerHoldActive &&
-          !!landingLiftFrame?.active &&
-          liftMaxKg > 0 &&
-          liftHoldKg >= liftMaxKg - 0.001 &&
-          supportedTensionKg >= liftMaxKg - 0.001
-        ),
-      reason: "fallback",
-      liftRequiredKg: liftMaxKg,
-      liftHoldKg,
-      supportedTensionKg,
-      rawTensionKg: Math.max(0, Number(tensionFrame?.rawTensionKg) || 0),
-      visibleTensionKg: Math.max(
-        0,
-        Number(tensionFrame?.visibleTensionKg) || 0,
-      ),
-      dragSlipping: !!tensionFrame?.shouldSlipDrag,
-    });
-  }
-
-  #resolveFishWeightKg(forceData) {
-    return Math.max(
-      0,
-      Number(forceData?.fishWeightKg) || 0,
-    );
+    frame.inLandingZone = this.#landing.inZone;
+    const tension = this.#tensionFrame;
+    tension.visibleTensionKg = Math.max(0, Number(tensionResult?.tensionKg) || 0);
+    tension.totalTensionKg = Math.max(0, Number(tensionResult?.totalTensionKg) || 0);
+    tension.rawTensionKg = Math.max(0, Number(tensionResult?.rawTensionKg) || 0);
+    tension.rawTotalTensionKg = Math.max(0, Number(tensionResult?.rawTotalTensionKg) || 0);
+    tension.dragSlipping = !!tensionResult?.shouldSlipDrag;
+    const readiness = this.#readiness;
+    readiness.ready = this.#landing.landed;
+    // A drag slip or an overload is reported until the player lets go (the landing cannot restart before that).
+    readiness.reason = this.#landing.landed
+      ? "landed"
+      : this.#landing.active
+        ? "landing"
+        : !this.#landing.inZone
+          ? "not_in_zone"
+          : this.#landing.waitRelease ? this.#landing.endReason : "not_lifting";
+    return frame;
   }
 }

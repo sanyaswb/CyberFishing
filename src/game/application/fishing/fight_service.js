@@ -172,11 +172,12 @@ export class FightService {
       fishCondition: this.#fishCondition,
     });
     this.#forces = forceData.forces;
-    const fightDebug = this.#tensionMeter.getFightFrame();
     const staminaFrame = forceData.fightFrame?.stamina || {};
+    const landingFrame = forceData.fightFrame?.landing;
     if (this.#isFishStaminaLocked()) {
       this.#syncGodModeStamina();
-    } else {
+    } else if (!landingFrame?.mode?.active) {
+      // Spec 190 D6: while the fish is lifted out of the water its stamina and exhaustion stand still.
       this.#staminaController.evaluate({
         staminaFrame,
         dt,
@@ -193,8 +194,7 @@ export class FightService {
       config: this.#config,
       rod: this.#rod,
       reel: this.#reel,
-      landingFrame: forceData.fightFrame?.landing,
-      fightDebug,
+      landingFrame,
     });
     if (resolution.transition) return { transition: resolution.transition };
     return {};

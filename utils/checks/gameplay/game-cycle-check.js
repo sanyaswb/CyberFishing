@@ -58,8 +58,7 @@ const GAMEPLAY_FILES = [
   "src/game/domain/fishing/fish_direction_intent_sampler.js",
   "src/game/domain/fishing/fish_fight_direction_resolver.js",
   "src/game/domain/fishing/drag_force_calculator.js",
-  "src/game/domain/fishing/landing_lift_tension_calculator.js",
-  "src/game/domain/fishing/landing_lift_readiness_policy.js",
+  "src/game/domain/fishing/landing_mode_calculator.js",
   "src/game/domain/fishing/line_tension_calculator.js",
   "src/game/domain/fishing/line_constraint_state_resolver.js",
   "src/game/domain/fishing/line_constrained_fish_motion_resolver.js",
@@ -1601,6 +1600,128 @@ function runFadingStressNoFailureCheck() {
 
 runFadingStressNoFailureCheck();
 
+// TK-414 (spec 190): a still fish 0.76 m from the shore (inside the 1 m catch zone). Without a pull the line load
+// eases to the fish's base; a pull lands the fish after maxSec × weight / tackle with an ease-out load; a release
+// ends the landing at once; a weaker drag slips (no victory, no break); a fish heavier than a locked tackle breaks it.
+function runLandingModeCheck() {
+  const recorded = checks.length;
+  const run = ({ fishKg, tackleKg = 1, reelKg = tackleKg, dragRatio = 1, frames = 200, pull, active = false }) => {
+    const config = createConfig();
+    const equipment = createTestBuild({ rodMaxLoadKg: tackleKg, reelMaxLoadKg: reelKg, lineMaxLoadKg: tackleKg,
+      hookMaxLoadKg: tackleKg });
+    const fishData = active
+      ? createFish({ weightKg: fishKg, basePower: 0.5, baseSpeed: 0.6, forceMultiplier: 0.6, speedMultiplier: 0.6 })
+      : createFish({ weightKg: fishKg, basePower: 0.5, baseSpeed: 0, forceMultiplier: 0, speedMultiplier: 0 });
+    const cast = createCast({ config, equipment, distanceMeters: 0.8 });
+    const fight = createFightService({ config, rng: createRng() });
+    fight.startFight(fishData, equipment);
+    const debugs = [];
+    let debug = null;
+    let transition = null;
+    for (let frame = 0; frame < frames && !transition; frame++) {
+      const dragReady = Number(debug?.dragRatio) >= dragRatio - 0.0001;
+      const result = fight.updateFight(1000 / 30, {
+        floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+        input: { isPulling: dragReady && pull(frame, debugs), retrieve: false, pointerDown: false,
+          dragIncrease: !dragReady, pullDirection: { x: 0, y: 1 } },
+        env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+      });
+      debug = fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds, rodPos: cast.rodVirtualPos,
+        screenOffset: 0, equipment });
+      debug.frame = frame;
+      debug.fishY = cast.floatEntity.getPosition().y;
+      debugs.push(debug);
+      transition = result.transition || null;
+    }
+    return { debugs, transition };
+  };
+  const firstLanding = (debugs) => debugs.findIndex((debug) => debug.landingActive === true);
+
+  // Zone ease, then a landing of 0.8 kg on a 1 kg tackle with a locked drag: 2.4 s, the fish frozen.
+  let pullFrom = -1;
+  const landed = run({ fishKg: 0.8, pull: (frame, debugs) => {
+    if (pullFrom < 0 && debugs.length > 30) pullFrom = frame;
+    return pullFrom >= 0;
+  } });
+  const zone = landed.debugs[pullFrom - 1];
+  if (!(zone.landingInZone === true && zone.landingActive === false)) throw new Error("TK-414: the fish rests in the zone");
+  const baseKg = Number(zone.fishPassiveKg);
+  if (!(baseKg > 0 && Math.abs(Number(zone.landingZoneKg) - baseKg) < 0.000001)) {
+    throw new Error("TK-414: without a pull the zone load eases to the base " + baseKg + ", got " + zone.landingZoneKg);
+  }
+  const start = firstLanding(landed.debugs);
+  const first = landed.debugs[start];
+  if (start !== pullFrom) throw new Error("TK-414: a pull in the zone starts landing at once, frame " + start);
+  if (Math.abs(Number(first.landingDurationSec) - 2.4) > 0.000001) {
+    throw new Error("TK-414: landing time = 3 s × 0.8 / 1, got " + first.landingDurationSec);
+  }
+  if (!(Number(first.landingStartKg) >= baseKg - 0.000001 && Number(first.landingStartKg) < 0.8)) {
+    throw new Error("TK-414: landing starts at base + hold, got " + first.landingStartKg);
+  }
+  if (landed.transition?.name !== "victory") throw new Error("TK-414: the fish is landed, got " + landed.transition?.name);
+  const landingFrames = landed.debugs.length - 1 - start;
+  if (Math.abs(landingFrames - 72) > 1) throw new Error("TK-414: 2.4 s of landing at 30 fps, got " + landingFrames);
+  const middle = landed.debugs[start + 36];
+  const linearMiddleKg = (Number(first.landingStartKg) + 0.8) / 2;
+  if (!(Number(middle.landingLoadKg) > linearMiddleKg + 0.01)) {
+    throw new Error("TK-414: the load rises fast first (ease-out), got " + middle.landingLoadKg);
+  }
+  if (Math.abs(Number(middle.totalTensionKg) - Number(middle.landingLoadKg)) > 0.000001) {
+    throw new Error("TK-414: the landing load is the line tension");
+  }
+  for (let index = start + 2; index < landed.debugs.length; index++) {
+    const previous = landed.debugs[index - 1];
+    const current = landed.debugs[index];
+    if (current.currentStamina !== previous.currentStamina || current.currentExhaustion !== previous.currentExhaustion) {
+      throw new Error("TK-414: stamina and exhaustion stand still while landing");
+    }
+  }
+
+  // A live fish: while it is lifted its behaviour (state, pull) and its own motion stand still.
+  const live = run({ fishKg: 0.5, active: true, frames: 120, pull: () => true });
+  const liveStart = firstLanding(live.debugs);
+  if (liveStart < 0) throw new Error("TK-414: the live fish is landed in the zone");
+  for (let index = liveStart + 2; index < live.debugs.length - 1; index++) {
+    const previous = live.debugs[index - 1];
+    const current = live.debugs[index];
+    if (!current.landingActive) break;
+    if (current.fishState !== previous.fishState || current.pullMult !== previous.pullMult) {
+      throw new Error("TK-414: the fish behaviour stands still while landing (frame " + index + ")");
+    }
+  }
+
+  // A release ends the landing at once; the next pull starts it anew.
+  let releaseFrom = -1;
+  const released = run({ fishKg: 0.8, frames: 90, pull: (frame, debugs) => {
+    if (releaseFrom < 0 && debugs.length > 50) releaseFrom = frame;
+    return releaseFrom < 0 || frame !== releaseFrom;
+  } });
+  const afterRelease = released.debugs[releaseFrom];
+  if (afterRelease.landingActive !== false || Number(afterRelease.landingProgressRatio) !== 0) {
+    throw new Error("TK-414: a release ends the landing at once");
+  }
+  const restart = released.debugs[releaseFrom + 1];
+  if (!(restart.landingActive === true && Number(restart.landingElapsedSec) === 0)) {
+    throw new Error("TK-414: the next pull starts the landing anew");
+  }
+
+  // A 0.5 kg drag (reel 2 kg at 25 %) against a 0.8 kg fish slips: no victory, no break, the fish fights again.
+  const slipping = run({ fishKg: 0.8, reelKg: 2, dragRatio: 0.25, frames: 150, pull: () => true });
+  const slipped = slipping.debugs.some((debug) => debug.landingReadyReason === "drag_slip");
+  if (!slipped || slipping.transition) {
+    throw new Error("TK-414: a weaker drag slips and keeps the fight, got " + (slipping.transition?.name || "none"));
+  }
+
+  // A 1.2 kg fish on a 1 kg tackle with a locked drag breaks it during the landing.
+  const breaking = run({ fishKg: 1.2, frames: 150, pull: () => true });
+  if (breaking.transition?.name !== "failed" || breaking.transition?.data?.failure?.failureSource !== "landing_overload") {
+    throw new Error("TK-414: a fish heavier than the tackle breaks it, got " + JSON.stringify(breaking.transition?.data));
+  }
+  checks.length = recorded;
+}
+
+runLandingModeCheck();
+
 function runFightScenario({
   name,
   equipment,
@@ -1611,6 +1732,7 @@ function runFightScenario({
   closeDrag = false,
   requireHold = true,
   requirePlayerTension = true,
+  releaseAfterDragSlip = false,
 }) {
   const config = createConfig();
   const rng = createRng();
@@ -1635,7 +1757,8 @@ function runFightScenario({
       bounds: cast.bounds,
       waterMetric: cast.waterMetric,
       input: {
-        isPulling: true,
+        // Spec 190 D8: after a drag slip the landing restarts only once the player lets go.
+        isPulling: !(releaseAfterDragSlip && lastDebug?.landingReadyReason === "drag_slip"),
         retrieve: false,
         pointerDown: false,
         dragIncrease: closeDrag,
@@ -1721,14 +1844,14 @@ assert(
     + (victory.transition?.name || "none")
     + "/"
     + (victory.transition?.data?.reason || "no_reason")
-    + ", lift="
-    + Number(victory.lastDebug?.landingLiftHoldKg || 0).toFixed(3)
+    + ", landing="
+    + Number(victory.lastDebug?.landingLoadKg || 0).toFixed(3)
     + "/"
-    + Number(victory.lastDebug?.landingLiftMaxKg || 0).toFixed(3)
-    + ", liftActive="
-    + victory.lastDebug?.landingLiftActive
-    + ", liftInZone="
-    + victory.lastDebug?.landingLiftInZone
+    + Number(victory.lastDebug?.landingFullKg || 0).toFixed(3)
+    + ", landingActive="
+    + victory.lastDebug?.landingActive
+    + ", landingInZone="
+    + victory.lastDebug?.landingInZone
     + ", totalTension="
     + Number(victory.lastDebug?.totalTensionKg || 0).toFixed(3)
     + ")",
@@ -1755,6 +1878,7 @@ const lightLanding = runFightScenario({
   frames: 240,
   closeDrag: true,
   requirePlayerTension: false,
+  releaseAfterDragSlip: true,
 });
 const heavyLanding = runFightScenario({
   name: "heavy_landing_lift",
@@ -1775,10 +1899,18 @@ const heavyLanding = runFightScenario({
   frames: 240,
   closeDrag: true,
   requirePlayerTension: false,
+  releaseAfterDragSlip: true,
 });
+const landingState = (scenario) => " (" + (scenario.transition?.name || "none") + ", zone=" +
+  scenario.lastDebug?.landingInZone + ", active=" + scenario.lastDebug?.landingActive + ", reason=" +
+  scenario.lastDebug?.landingReadyReason + ", end=" + scenario.lastDebug?.landingEndReason + ", load=" +
+  Number(scenario.lastDebug?.landingLoadKg || 0).toFixed(3) + ", shore=" +
+  Number(scenario.lastDebug?.shoreLandingDistanceMeters || 0).toFixed(3) + ", drag=" +
+  Number(scenario.lastDebug?.dragLimitKg || 0).toFixed(3) + "/" + Number(scenario.lastDebug?.dragRatio || 0).toFixed(3) +
+  ", frame=" + scenario.transitionFrame + ")";
 assert(
   lightLanding.transition?.name === "victory",
-  "light fish reaches victory through landing lift",
+  "light fish reaches victory through landing lift" + landingState(lightLanding),
 );
 assert(
   heavyLanding.transition?.name === "victory",

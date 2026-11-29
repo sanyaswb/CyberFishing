@@ -246,14 +246,16 @@ export const FIGHT_PHYSICS_CONFIG = {
   },
 
   landing: {
-    lift: {
-      enabled: true,
-      liftWeightTensionRatio: 1.0,
-      fastLiftTimeSeconds: 0.35,
-      releaseTimeSeconds: 0.5,
-      slowdownStartRatio: 0.1,
-      endSpeedRatio: 0.01,
-      slowdownCurvePower: 0.5,
+    // Spec 190: landing mode — in the catch zone with a pull the fish weighs its plain weight.
+    mode: {
+      // Without a pull in the zone the line load falls to the fish's base (passive force) over this time.
+      baseBlendSec: 0.2,
+      // Landing time = maxSec × min(1, weight / weakest tackle limit) ^ timeRatioPower, at least minSec.
+      maxSec: 3,
+      minSec: 0.3,
+      timeRatioPower: 1,
+      // Ease-out of the load from base + hold to the full weight: fast first, slow at the end.
+      curvePower: 2,
     },
 
     catchZone: {
@@ -266,8 +268,6 @@ export const FIGHT_PHYSICS_CONFIG = {
         minLandingDistanceMeters: 1.0,
         maxLandingDistanceMeters: 1.0,
       },
-
-      maxLoadWeightRatio: 1.0,
     },
   },
 };

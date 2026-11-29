@@ -126,6 +126,17 @@ export class TackleStressSystem {
     return this.#frameResult();
   }
 
+  // Spec 190 D7: a landing load past the weakest part breaks that part at once, with no stress roll (lifting out of
+  // the water is not a fight). The DEV no-break flags still prevent it.
+  breakFromOverload(failureSource) {
+    if (this.#isBroken) return this.#frameResult();
+    this.#triggerTackleFailure({
+      guaranteed: true,
+      stressFrame: { failureSource, stressRatio: 1, failureChance: 1 },
+    });
+    return this.#frameResult();
+  }
+
   setDiagnostics(data) {
     this.#diagnostics = data || {};
   }

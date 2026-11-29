@@ -2,6 +2,12 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.92 - Fight: landing is a mode of its own (spec 190 stage A, TK-414)
+
+- In the catch zone a pull lifts the fish out of the water: it stops fighting (states, motion, stamina and exhaustion stand still) and the line load grows from its base + your pull to its full weight — fast first, slower at the end, up to 3 s for a fish as heavy as the tackle. The full weight lands it.
+- Letting go ends the landing at once; a drag weaker than the fish slips and the fish fights again until you let go; a fish heavier than a fully tightened tackle breaks it — take it with the net.
+- In the zone without a pull the fish's load on the line eases down to its base.
+
 ## v0.52.91 - Fight: the tackle no longer breaks once nothing pulls it (TK-413)
 
 - After an overload the tackle's stress fades without failure chances: the line, rod or hook can break only while the load is above their limit.
@@ -39,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.83 - Procedural lightning in the sky (spec 188, stage A)
 
 - The storm's lightning strikes now show on the WebGL scene: a jagged branching bolt in the sky zones (where the stars fall), new every time, flickering 2–4 times; far strikes are shorter and dimmer. dev.html: «ПОГОДА» → «Блискавка» strikes now (and closes the panel on a phone); ШТОРМ → «Блискавка — вигляд» edits its look live.
-
-## v0.52.82 - DevTools: the storm's, wind's and waves' «від / до» follow the strength slider (spec 187 D16)
-
-- dev.html: in «ПОГОДА» the storm's effects, the wind's slant and drift, the rain's effect on the wind and the sea state show one number at the strength slider's level, live; «від» is edited at 5 %, «до» at 100 % — as the rain and the ash already do. «Загальні» keeps the pairs.

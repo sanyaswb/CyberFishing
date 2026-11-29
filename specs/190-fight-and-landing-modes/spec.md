@@ -107,4 +107,12 @@
 
 ## Реалізація
 
-(заповнюється по етапах)
+- **Етап A — TK-414 (v0.52.92).** `src/game/domain/fishing/landing_mode_calculator.js` (час, ease-out навантаження,
+  спад до бази); `FightLandingTensionStage` тримає сесію вилову в повторно використовуваних об'єктах (кадр вилову теж —
+  без `Object.freeze` за крок); `isLandingActive()` попереднього кроку — оркестратор дає кроку руху риби `dt = 0`,
+  `FightService` не викликає оцінку витривалості. Проковзування = `shouldSlipDrag` `LineTensionCalculator`
+  (навантаження > ліміту незатягнутого фрикціона); після проковзування чи обриву вилов не стартує, поки гравець не
+  відпустить (`waitRelease`). Обрив — `TackleStressSystem.breakFromOverload("landing_overload")` (DEV-прапорці
+  без обриву діють). Перемога — `readiness.ready` (виловлена). Прибрано `LandingLiftTensionCalculator`,
+  `LandingLiftReadinessPolicy`, `canLandByWeight`, `landing.lift`, `catchZone.maxLoadWeightRatio`. Формули —
+  `docs/fishing_physics_formula_map.md` 7.3.

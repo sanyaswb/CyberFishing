@@ -170,6 +170,33 @@ recoveredMeters = min(retrieveSpeed * dt, rodStrokeWonMeters + slackMeters, rele
 The tackle stress and the drag follow the slack tension (no stress, no slip). The fish moves freely inside the
 released radius until the line is taut again.
 
+## 7.3. Landing mode (spec 190, TK-414)
+
+```js
+// FightLandingTensionStage; config physics.fight.landing.mode. baseKg = fishPassiveKg (weight × tautBodyResistancePerKg
+// × fishBasePower), fullKg = the fish's weight.
+// In the catch zone without a pull: the fish loads the line with at most an ease to its base.
+zoneKg -= (zoneFromKg - baseKg) / baseBlendSec * dt;   // not below baseKg; zoneFromKg = the fish tension at the entry
+fishTensionKg = min(fishTensionKg, zoneKg);
+
+// A pull in the zone starts landing (not again after a drag slip / overload until the player lets go):
+startKg = min(fullKg, baseKg + playerHoldTensionKg);
+durationSec = max(minSec, maxSec * min(1, fullKg / weakestTackleLimitKg) ^ timeRatioPower);
+t = clamp01(elapsedSec / durationSec);
+landingLoadKg = startKg + (fullKg - startKg) * (1 - (1 - t) ^ curvePower);   // ease-out
+totalTensionKg = fishTensionKg = landingLoadKg;  playerHoldTensionKg = 0;
+
+// End of landing, in this order:
+//   released or left the zone        -> fight again (the progress is gone);
+//   landingLoadKg > dragLimitKg (drag can slip) -> drag slip, fight again;
+//   landingLoadKg > weakestTackleLimitKg        -> that part breaks at once (breakFromOverload, no stress roll);
+//   elapsedSec >= durationSec                   -> landed = victory.
+```
+
+While landing the fish motion stage runs with no time passing (states, own motion and water drift stand still) and
+FightService does not update its stamina or exhaustion. A fish heavier than the weakest part can only be taken with the
+net.
+
 ## 8. Reel hold
 
 ```js

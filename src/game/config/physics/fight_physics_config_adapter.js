@@ -510,23 +510,18 @@ export class FightPhysicsConfigAdapter {
           2,
         ),
       },
-      maxLoadWeightRatio: firstFinite(config.maxLoadWeightRatio, 1),
     };
   }
 
-  getLandingLiftConfig() {
-    const config = this.#physics().fight?.landing?.lift || {};
+  // Spec 190: the landing mode (zone ease to the fish's base, landing time and curve).
+  getLandingModeConfig() {
+    const config = this.#physics().fight?.landing?.mode || {};
     return {
-      enabled: config.enabled !== false,
-      liftWeightTensionRatio: firstFinite(config.liftWeightTensionRatio, 1),
-      fastLiftTimeSeconds: firstFinite(
-        config.fastLiftTimeSeconds ?? config.liftTimeSeconds,
-        0.25,
-      ),
-      releaseTimeSeconds: firstFinite(config.releaseTimeSeconds, 0.2),
-      slowdownStartRatio: firstFinite(config.slowdownStartRatio, 0.75),
-      endSpeedRatio: firstFinite(config.endSpeedRatio, 0.08),
-      slowdownCurvePower: firstFinite(config.slowdownCurvePower, 2.5),
+      baseBlendSec: firstFinite(config.baseBlendSec, 0.2),
+      maxSec: firstFinite(config.maxSec, 3),
+      minSec: firstFinite(config.minSec, 0.3),
+      timeRatioPower: firstFinite(config.timeRatioPower, 1),
+      curvePower: firstFinite(config.curvePower, 2),
     };
   }
 

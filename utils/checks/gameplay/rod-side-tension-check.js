@@ -57,7 +57,7 @@ const stress = new TackleStressSystem({ rod: { getEffectiveMaxLoadKg: () => 10 }
   lineSystem: { getEffectiveLineMaxLoadKg: () => 10 },
   config: { tackleStress: { enabled: false } }, devFlags: { isEnabled: () => false } });
 const finalStage = new FightLandingTensionStage({ config: {}, physicsConfig: {
-  getRodControlConfig: () => config, getLandingLiftConfig: () => ({ enabled: false }), getFightTensionConfig: fightTension,
+  getRodControlConfig: () => config, getLandingModeConfig: () => ({}), getFightTensionConfig: fightTension,
   getTensionConfig: () => ({ kgSmoothPerSecond: 18, tackleStress: { enabled: false } }),
 } });
 const frameArgs = { ...args, stressSystem: stress };

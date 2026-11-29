@@ -20,6 +20,19 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-154 Landing is a mode of its own: the fish weighs its plain weight (P2, in progress)
+Found: 2026-11-29, owner (spec 190, TK-414).
+Reproduce: a 0.8 kg fish on a 1 kg tackle in the catch zone, the player pulls.
+Expected: the fish is lifted out of the water — its states, motion, stamina and exhaustion stand still; the line load
+grows from its base (passive force) + the player's hold to its full weight, fast first and slow at the end, in
+maxSec × weight / tackle (3 s at a fish as heavy as the tackle); the full weight = landed. A release ends the landing at
+once; a weaker drag slips (the fish fights again until the player lets go); a fish heavier than a locked tackle breaks
+its weakest part at once. In the zone without a pull the load eases to the base.
+Actual (before): the lift only replaced the tension (ramp to the weight with a slowdown from 10% of the tackle limit)
+while the fish kept fighting; victory also needed weight ≤ tackle limit.
+Notes: `LandingModeCalculator`, `FightLandingTensionStage`, `TackleStressSystem.breakFromOverload`; config
+`physics.fight.landing.mode`. game-cycle-check (runLandingModeCheck). Stage C adds the green landing bar.
+
 ### G-153 The tackle broke after the load was gone (P2, in progress)
 Found: 2026-11-29, agent's review of the line formulas (TK-413).
 Reproduce: overload the tackle until its stress is at 50%, then let go (or let the line go slack).

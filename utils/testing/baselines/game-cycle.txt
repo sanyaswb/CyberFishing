@@ -154,7 +154,7 @@ game-cycle-check passed:
 - victory: rod hold produces force
 - victory: hold contributes player tension
 - victory: fight produces blocked-force or player-hold tension
-- easy fish reaches victory through full fight update cycle (last distance 0.000m, transition victory/no_reason, lift=0.250/0.250, liftActive=true, liftInZone=true, totalTension=0.250)
+- easy fish reaches victory through full fight update cycle (last distance 0.000m, transition victory/no_reason, landing=0.250/0.250, landingActive=true, landingInZone=true, totalTension=0.250)
 - easy fish physically moves toward player during hold
 - easy fish stays under line break stress
 - cast succeeds with equipped test build and bait
@@ -165,7 +165,7 @@ game-cycle-check passed:
 - cast creates runtime float/tackle entity
 - heavy_landing_lift: rod hold produces force
 - heavy_landing_lift: fight produces blocked-force or player-hold tension
-- light fish reaches victory through landing lift
+- light fish reaches victory through landing lift (victory, zone=true, active=true, reason=landed, end=none, load=0.100, shore=0.760, drag=0.163/0.163, frame=13)
 - near-limit fish can still reach victory through landing lift
 - near-limit fish takes longer to land than light fish
 - cast succeeds with equipped test build and bait
