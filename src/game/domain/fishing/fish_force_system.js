@@ -260,7 +260,8 @@ export class FishForceSystem {
     });
     const hasReel = !!reel?.hasReel?.();
     const dragSupported = hasReel && reel?.hasDrag?.() !== false;
-    const dragLocked = !dragSupported;
+    // TK-411: locked like the rest of the fight (FightPhysicsOrchestrator drag context) — no drag or fully closed.
+    const dragLocked = !dragSupported || clampUnit(dragRatio) >= 0.999;
 
     const outwardRatio = Math.max(
       0,

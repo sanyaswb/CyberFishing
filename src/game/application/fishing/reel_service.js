@@ -38,6 +38,7 @@ export class ReelService {
     blockedReason,
     playerHoldActive,
     strokeWonMeters,
+    slackMeters = 0,
     fishDistanceMeters,
   } = {}) {
     const lineState = lineSystem?.getState?.() || {};
@@ -72,6 +73,7 @@ export class ReelService {
       hasReel: !!reel?.hasReel?.(),
       playerHoldActive,
       strokeWonMeters,
+      slackMeters,
       totalTensionKg: tensionKg,
       reelMaxLoadKg,
       retrieveSpeedMetersPerSec,

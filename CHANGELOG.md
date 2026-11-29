@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.90 - Fight: a slack line does not pull, the drag slips by the fish's pull (TK-410, TK-411)
+
+- A fish that swims toward the rod faster than the reel winds leaves the line slack: while the rod is not held, a slack line carries no tension and puts no stress on the tackle, and the reel winds the slack in. Holding the rod keeps the line taut as before.
+- The drag gives line when the fish pulls harder than the drag is set, also while the rod is held; before, a held drag stopped a fish pulling up to twice its setting.
+
 ## v0.52.89 - Review before the push: lightning draws no hidden quads, one way to read weather values (TK-406.3, TK-405.1, TK-408.1)
 
 - The lightning no longer makes the GPU draw hundreds of invisible quads during a strike.
@@ -38,7 +43,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.81 - DevTools: the water's settings in three groups (spec 187, stage D)
 
 - dev.html: «ПОГОДА» → ВОДА splits the one long list into «Вигляд хвиль», «Стан моря — як погода міняє хвилі» and «Покачування поплавка»; the parameters and what they do are the same.
-
-## v0.52.80 - DevTools: a weather link reads like the parameter's own row (TK-403.2)
-
-- dev.html: a link in «ПОГОДА» shows the parameter's key as in the code with its «i» (name and description) and the key's copy button, like the row it opens.

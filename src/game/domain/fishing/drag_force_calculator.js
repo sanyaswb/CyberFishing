@@ -70,6 +70,10 @@ export class DragForceCalculator {
         nonNegativeFiniteOr(effectiveRodHoldKg),
     );
     const fishWonRadialForceKg = fishWonForceKg * outwardRatio;
+    // TK-411: the line runs through the drag, so on a taut line the drag carries at most its limit whatever the
+    // player holds (the hold is already capped by it): the drag slips when the fish's own radial pull is above the
+    // limit, and the fish then moves with its surplus over the limit.
+    const fishPullRadialForceKg = nonNegativeFiniteOr(fishOppositionKg) * outwardRatio;
     const resolvedDragRatio = clampUnit(dragRatio);
     const resolvedDragLimitKg = nonNegativeFiniteOr(dragLimitKg);
     const dragEngaged = !!lineTaut && outwardRadialSpeed > 0.000001;
@@ -84,7 +88,7 @@ export class DragForceCalculator {
       dragEngaged && canSlipTautLine && dragHasThreshold;
     const shouldSlipDrag =
       dragCanBeExceeded &&
-      fishWonRadialForceKg > resolvedDragLimitKg + 0.000001;
+      fishPullRadialForceKg > resolvedDragLimitKg + 0.000001;
 
     const dragBlockedForceKg = !dragEngaged
       ? 0
@@ -95,8 +99,8 @@ export class DragForceCalculator {
         : fishWonRadialForceKg;
     const tautRadialEscapeForceKg = canSlipTautLine
       ? dragHasThreshold
-        ? Math.max(0, fishWonRadialForceKg - resolvedDragLimitKg)
-        : fishWonRadialForceKg
+        ? Math.max(0, fishPullRadialForceKg - resolvedDragLimitKg)
+        : fishPullRadialForceKg
       : 0;
     const radialEscapeForceKg = dragEngaged
       ? tautRadialEscapeForceKg

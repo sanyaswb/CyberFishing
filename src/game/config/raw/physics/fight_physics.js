@@ -225,7 +225,10 @@ export const FIGHT_PHYSICS_CONFIG = {
 
   tension: {
     smoothingPerSecond: 10.0,
+    // TK-410: a reel's line is slack when its free line (released past the fish) beyond the rod stroke's won metres
+    // is longer than slackMinMeters while the player does not hold the rod; the line then pulls with slackTensionKg.
     slackTensionKg: 0.0,
+    slackMinMeters: 0.05,
     movableHoldTensionCapRatio: 1.0,
   },
 

@@ -5,6 +5,7 @@ export class ReelAutoRecoveryCalculator {
     hasReel,
     playerHoldActive,
     strokeWonMeters,
+    slackMeters = 0,
     totalTensionKg,
     reelMaxLoadKg,
     retrieveSpeedMetersPerSec,
@@ -12,7 +13,9 @@ export class ReelAutoRecoveryCalculator {
     fishDistanceMeters,
     dtSec,
   } = {}) {
-    const strokeWon = nonNegativeFinite(strokeWonMeters);
+    // TK-410: the reel winds the rod stroke's won metres, then the slack beyond them (the stroke credit is wound
+    // first, so the stroke state can take the whole recovered amount and stops at zero).
+    const strokeWon = nonNegativeFinite(strokeWonMeters) + nonNegativeFinite(slackMeters);
     const retrieveSpeed = nonNegativeFinite(retrieveSpeedMetersPerSec);
     const reelMaxLoad = nonNegativeFinite(reelMaxLoadKg);
     const tension = nonNegativeFinite(totalTensionKg);

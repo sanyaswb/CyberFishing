@@ -20,6 +20,25 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-152 The drag pays out by the fish's pull, not by its surplus over the hold (P2, in progress)
+Found: 2026-11-29, agent's review of the line formulas (TK-411).
+Reproduce: drag limit 3 kg, a fish pulling 4 kg away, the player holding the rod (hold capped at 3 kg).
+Expected: the line through the drag cannot carry more than 3 kg — the drag slips, the fish takes line with its 1 kg
+surplus over the drag.
+Actual (before): the drag compared the fish's surplus over the hold (4 − 3 = 1) with its limit (3) — no slip, the fish
+stood at the line's length while the tension read 3 kg «slipping»; a held drag stopped fish up to limit + hold.
+Notes: `DragForceCalculator`; `FishForceSystem` drag locked from 0.999 like the rest of the fight. game-cycle-check.
+
+### G-151 A slack line pulls with the full force (P2, in progress)
+Found: 2026-11-29, agent's review of the line formulas (TK-410).
+Reproduce: a reel, the fish 30 m out swims 10 m toward the rod while the player does not hold.
+Expected: 10 m of slack — the line does not pull (tension `fight.tension.slackTensionKg`), the tackle takes no stress,
+the reel winds the slack in.
+Actual (before): the tension and the tackle stress stayed those of a taut line; the reel wound only the rod stroke's
+won metres, the slack stayed until the fish swam out again.
+Notes: `LooseLineCalculator`, `FightLandingTensionStage`, `ReelAutoRecoveryCalculator`; a pole keeps its fixed line
+taut with the rod. Hook escape on a slack line (`hookMechanics`) waits for the owner. game-cycle-check.
+
 ### G-150 An emission does not bring rain (P2, done in v0.52.64; owner acceptance pending)
 Found: 2026-11-23, owner (TK-399).
 Reproduce: start an emission on the test location (DevTools «ПОГОДА» → «Викид», or wait for one).

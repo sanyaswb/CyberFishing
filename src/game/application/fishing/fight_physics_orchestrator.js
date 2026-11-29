@@ -323,6 +323,7 @@ export class FightPhysicsOrchestrator {
       blockedReason: recoveryLoad.blockedReason,
       playerHoldActive: isPullMode,
       strokeWonMeters: postStrokeRodPullResult.rodStrokeWonMeters,
+      slackMeters: tensionPreview.slackMeters,
       fishDistanceMeters: lineStateAfterControl.distanceMeters,
     });
       const holdRecoveredMeters = holdReelRecover.recoveringLine
@@ -472,7 +473,7 @@ export class FightPhysicsOrchestrator {
       lineState: finalLineState,
       finalRecoverableLineMeters: lineLimit.finalRecoverableLineMeters,
       initialRecoverableLineMeters: rodPullFrame.initialRecoverableLineMeters,
-      actualSlackMeters: lineLimit.actualSlackMeters,
+      actualSlackMeters: tensionResult.slackMeters,
       releaseResult: lineLimit.releaseResult,
       recoveredMeters,
       autoRecovery: recoverFrame.autoRecovery,

@@ -117,19 +117,24 @@ alias.
 ```js
 dragLimitKg = reelDragMaxKg * dragRatio;
 fishWonRadialForceKg = fishWonForceKg * radialAwayRatio;
+// TK-411: the line runs through the drag — on a taut line the drag carries at most its limit, whatever the player
+// holds (the hold is already capped by the limit), so the slip compares the fish's own radial pull with the limit.
+fishPullRadialForceKg = fishOppositionKg * radialAwayRatio;
 activeDrag = dragRatio > 0 && dragLimitKg > 0;
 
 // Threshold drag model:
 // - open drag blocks nothing;
 // - active drag blocks Y escape up to its kg limit;
-// - only force above that kg limit becomes Y movement;
+// - only the fish's pull above that kg limit becomes Y movement;
 // - if the line cannot slip, Y escape is blocked and all won Y force loads the line.
+shouldSlipDrag = lineTaut && outward && lineCanSlip && activeDrag && fishPullRadialForceKg > dragLimitKg;
+
 dragBlockedForceKg = lineCanSlip
   ? activeDrag ? Math.min(fishWonRadialForceKg, dragLimitKg) : 0
   : fishWonRadialForceKg;
 
 yEscapeForceKg = lineCanSlip
-  ? activeDrag ? Math.max(0, fishWonRadialForceKg - dragLimitKg) : fishWonRadialForceKg
+  ? activeDrag ? Math.max(0, fishPullRadialForceKg - dragLimitKg) : fishPullRadialForceKg
   : 0;
 
 excessYForceKg = yEscapeForceKg;
@@ -142,8 +147,28 @@ finalYSpeedPx = lineCanSlip ? excessYSpeedPx : 0;
 Debug note: runtime drag effect is read from `dragRatio`, `dragLimitKg`,
 `fishWonRadialForceKg`, `dragBlockedForceKg`, `radialEscapeForceKg` and
 `finalRadialSpeedPxPerSec`. Active drag is a force threshold: outward radial
-movement starts only from fish-won radial force above the drag limit. Open
-drag blocks nothing, so the full fish-won radial force becomes escape speed.
+movement on a taut line starts only from the fish's radial pull above the drag
+limit. Open drag blocks nothing, so the fish's full radial pull becomes escape
+speed. A line that is not taut keeps the fish-won force (the hold slows the fish).
+
+## 7.2. Slack line (TK-410)
+
+```js
+// Reel only, while the player does not hold the rod (holding, the rod takes the slack up; a pole's fixed line is
+// kept taut by the rod). The rod stroke's won metres are line the bent rod keeps taut.
+slackMeters = releasedMeters - fishDistanceMeters - rodStrokeWonMeters;
+slackLine = slackMeters > fight.tension.slackMinMeters;
+
+// FightLandingTensionStage: a slack line carries neither the fish nor the player.
+fishTensionKg = totalTensionKg = slackLine ? fight.tension.slackTensionKg : /* taut model */;
+playerHoldTensionKg = slackLine ? 0 : /* taut model */;
+
+// ReelAutoRecoveryCalculator: the reel winds the stroke credit, then the slack, at its retrieve speed.
+recoveredMeters = min(retrieveSpeed * dt, rodStrokeWonMeters + slackMeters, releasedMeters - fishDistanceMeters);
+```
+
+The tackle stress and the drag follow the slack tension (no stress, no slip). The fish moves freely inside the
+released radius until the line is taut again.
 
 ## 8. Reel hold
 

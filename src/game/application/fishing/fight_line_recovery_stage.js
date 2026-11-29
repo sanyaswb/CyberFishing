@@ -1,4 +1,3 @@
-import { LooseLineCalculator } from "../../domain/fishing/loose_line_calculator.js";
 import { ReelHoldRecoverySystem } from "../../domain/fishing/reel_hold_recovery_system.js";
 
 // Fight pipeline stages recover_line and resolve_line_constraint: line and rod-stroke recovery credit, the
@@ -6,7 +5,6 @@ import { ReelHoldRecoverySystem } from "../../domain/fishing/reel_hold_recovery_
 // hard line limit.
 export class FightLineRecoveryStage {
   #reelHoldRecoverySystem = new ReelHoldRecoverySystem();
-  #looseLineCalculator = new LooseLineCalculator();
   #holdReelRecoverState = {
     eligible: false,
     active: false,
@@ -59,6 +57,7 @@ export class FightLineRecoveryStage {
     blockedReason,
     playerHoldActive,
     strokeWonMeters,
+    slackMeters,
     fishDistanceMeters,
   }) {
     if (!reelSystem?.recoverRodStrokeCredit) {
@@ -82,6 +81,7 @@ export class FightLineRecoveryStage {
       blockedReason,
       playerHoldActive,
       strokeWonMeters,
+      slackMeters,
       fishDistanceMeters,
     });
   }
@@ -197,14 +197,6 @@ export class FightLineRecoveryStage {
       releasedMeters: lineState.releasedMeters,
       fishDistanceMeters: lineState.distanceMeters,
     });
-    const actualSlackMeters = this.#looseLineCalculator.calculateActualSlackMeters({
-      releasedMeters: lineState.releasedMeters,
-      fishDistanceMeters: lineState.distanceMeters,
-      fishMovingTowardPlayer: false,
-      playerPulling: false,
-      reelRecovering: false,
-    });
-
     return {
       releaseResult,
       constraintResult,
@@ -212,7 +204,6 @@ export class FightLineRecoveryStage {
       lineConstraintState,
       hardLineLimit,
       finalRecoverableLineMeters,
-      actualSlackMeters,
     };
   }
 

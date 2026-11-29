@@ -46,8 +46,33 @@ rule as something the next change can follow.
 | R29 | A module that takes a narrowed port is checked with that port, built by the same function production uses — never with the whole object behind it. A new call in the module then fails its check when the port lacks it. One DevTools section that throws never empties the panel: each module draws in isolation and shows its error in its page, and so does each section drawn on first need (TK-388: `DevToolsUI.showDrawError` in the section; a search or a link goes on with the others) and each DEV overlay module (TK-391: its window shows the error, the console gets each cause once, the other windows update). | I-29 |
 | R31 | A DOM part that is moved elsewhere and back, or that other parts join later, is found by reference (a map from its owner kept when it is made), never by its place among the owner's children; a node moved back goes to its own place. A check moves it there and back and then uses it again. | I-31 |
 | R32 | A block that holds only overrides (a location's `look`) is validated by what it may hold, never against the code's (empty) block; a check validates a file that carries such an override. | I-33 |
+| R33 | A fight state with its own parameter (a slack line, `slackTensionKg`) has a producer that a check drives: a calculator whose flags are all passed as constants, or a config key nobody reads, is a missing mechanic, not a default. A force that passes through a part (the line through the drag) is limited by that part alone — never by its difference with another force already capped by it. | I-34 |
 
 <a id="i-25"></a>
+
+## I-34 · 2026-11-29 · since the simplified fight model … v0.52.89: a slack line pulled fully, a held drag never slipped (TK-410, TK-411)
+
+- **Seen:** the agent, reviewing the line formulas at the owner's request (2026-11-29).
+- **Cause 1 (TK-410):** the fight's tension never read the slack. `SimpleFightForceCalculator` had a `slack` flag
+  nobody passed, `LooseLineCalculator` was called with every flag `false` (always 0), `fight.tension.slackTensionKg`
+  was read by no one. A fish 30 m out that came 10 m toward the rod left 10 m of free line, and the tension and the
+  tackle stress stayed those of a taut line; the reel wound only the rod stroke's won metres, so the slack stayed.
+  Reproduced in Node on the real classes: `released 30, distance 20, actualSlack 0, tensionKg 4`, recovery
+  `no_stroke_credit`.
+- **Cause 2 (TK-411):** `DragForceCalculator` slipped the drag when the fish's surplus over the player's hold was above
+  the drag limit. The hold is already capped by that limit, so a held 3 kg drag stopped a fish pulling up to 6 kg,
+  while the tension stage capped the shown tension at 3 kg «slipping» and no line went out. Reproduced: fish 4 kg,
+  hold 3, drag 3 — `shouldSlipDrag false`, escape 0.
+- **Fix (v0.52.90):** a reel's line beyond the rod stroke's won metres, longer than `fight.tension.slackMinMeters`,
+  while the player does not hold, is slack — `FightLandingTensionStage` gives it `slackTensionKg`, the tackle stress
+  and the drag follow, and the reel's auto recovery winds the slack after the stroke credit. The drag slips on the
+  fish's own radial pull above the limit; the fish moves with its surplus over the limit. `FishForceSystem` treats a
+  drag closed to 0.999 as locked, like the rest of the fight.
+- **Rule R33:** a fight state with its own parameter has a producer a check drives; a force through a part is limited
+  by that part alone.
+- **Check:** `game-cycle` (a fish moved 5 m toward the rod: tension 0, the snapshot's slack, the reel winds; a 4 kg fish
+  slips a held 3 kg drag with 1 kg surplus, 2.9 kg does not; a closed drag cannot be exceeded) — fails on the old code
+  file by file. The game-cycle report is unchanged.
 
 ## I-33 · 2026-11-23 · spec 180 D16 … v0.52.71: a location's look override never passed the weather file check (spec 187 B)
 

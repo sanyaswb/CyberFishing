@@ -471,6 +471,10 @@
     "label": "Tension при провисанні",
     "description": "Натяг, коли ліска провисла."
   },
+  "physics.fight.tension.slackMinMeters": {
+    "label": "Провис від, м",
+    "description": "Котушка, вудку не тримають: вільна ліска понад вигране ходом вудки, довша за це значення, — провис; ліска тоді тягне лише з натягом при провисанні, а котушка вибирає провис."
+  },
   "physics.fight.tension.movableHoldTensionCapRatio": {
     "label": "Movable hold tension cap ratio",
     "description": "Limits hold tension for movable fish based on current fish opposition, not passive water weight."

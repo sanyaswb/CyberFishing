@@ -1506,6 +1506,75 @@ function runReelHoldPostStrokeOrderCheck() {
 
 runReelHoldPostStrokeOrderCheck();
 
+// TK-410: a fish that comes 5 m toward the rod while the player does not hold leaves the reel's line slack — the
+// line pulls with fight.tension.slackTensionKg (0), the tackle takes no stress, and the reel winds the slack in.
+// Silent: the cast helper's own assertions are removed again to keep the reported list.
+function runSlackLineFightCheck() {
+  const recorded = checks.length;
+  const config = createConfig();
+  const equipment = createTestBuild({ rodMaxLoadKg: 20, reelMaxLoadKg: 20, lineMaxLoadKg: 20, hookMaxLoadKg: 20 });
+  const fishData = createFish({ weightKg: 2, basePower: 0.5, baseSpeed: 0.2, forceMultiplier: 0.5, speedMultiplier: 0.2 });
+  const cast = createCast({ config, equipment, distanceMeters: 12 });
+  const fight = createFightService({ config, rng: createRng() });
+  fight.startFight(fishData, equipment);
+  const step = () => {
+    fight.updateFight(1000 / 30, {
+      floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+      input: { isPulling: false, retrieve: false, pointerDown: false, dragIncrease: true, pullDirection: { x: 0, y: 1 } },
+      env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+    });
+    return fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds, rodPos: cast.rodVirtualPos,
+      screenOffset: 0, equipment });
+  };
+  let taut = null;
+  let closedDragFrames = 0;
+  for (let frame = 0; frame < 120; frame++) {
+    taut = step();
+    if (Number(taut.dragRatio) < 0.999) continue;
+    closedDragFrames++;
+    // TK-411: the fish force model treats a fully closed drag as locked, like the rest of the fight.
+    if (taut.dragCanBeExceeded !== false) throw new Error("TK-411: a closed drag cannot be exceeded");
+  }
+  if (closedDragFrames === 0) throw new Error("TK-411: the scenario closes the drag " + taut.dragRatio);
+  if (!(Number(taut.effectiveTensionKg) > 0.1)) throw new Error("TK-410: a taut line pulls before the slack");
+  cast.floatEntity.getPosition().y += 5 * 50;
+  const slack = step();
+  const freeBeyondStrokeMeters = Number(slack.lineReleasedMeters) - Number(slack.lineDistanceMeters) -
+    (Number(slack.rodStrokeWonMeters) || 0);
+  if (!(freeBeyondStrokeMeters > 4)) throw new Error("TK-410: 5 m toward the rod leaves slack");
+  if (!(Number(slack.effectiveTensionKg) < 0.000001)) {
+    throw new Error("TK-410: a slack line pulls with slackTensionKg 0, got " + slack.effectiveTensionKg);
+  }
+  if (Math.abs(Number(slack.actualSlackMeters) - freeBeyondStrokeMeters) > 0.000001) {
+    throw new Error("TK-410: the snapshot reports the slack, got " + slack.actualSlackMeters);
+  }
+  if (!(Number(slack.autoRecoveredMeters) > 0.000001)) throw new Error("TK-410: the reel winds the slack in");
+  checks.length = recorded;
+}
+
+runSlackLineFightCheck();
+
+// TK-411: on a taut line the drag carries at most its limit whatever the player holds — a 4 kg fish against a 3 kg
+// drag takes line with its 1 kg surplus over the drag while the player holds 3 kg; below the limit it does not.
+function runDragSlipByFishPullCheck() {
+  const DragForce = domainClass("DragForceCalculator", "src/game/domain/fishing/drag_force_calculator.js");
+  const frame = (fishOppositionKg) => new DragForce().calculate({
+    fishOppositionKg, effectiveRodHoldKg: 3, awayDir: { x: 0, y: -1 }, dragRatio: 0.3, dragLimitKg: 3,
+    lineHasReserve: true, lineTaut: true, dragLocked: false, dragSupported: true, targetVelocity: { x: 0, y: -10 },
+  });
+  const slipping = frame(4);
+  if (slipping.shouldSlipDrag !== true) throw new Error("TK-411: a 4 kg fish slips a 3 kg drag while the player holds");
+  if (Math.abs(slipping.radialEscapeForceKg - 1) > 0.000001) {
+    throw new Error("TK-411: the fish takes line with its surplus over the drag, got " + slipping.radialEscapeForceKg);
+  }
+  const holding = frame(2.9);
+  if (holding.shouldSlipDrag !== false || holding.radialEscapeForceKg !== 0) {
+    throw new Error("TK-411: a fish below the drag limit takes no line");
+  }
+}
+
+runDragSlipByFishPullCheck();
+
 function runFightScenario({
   name,
   equipment,

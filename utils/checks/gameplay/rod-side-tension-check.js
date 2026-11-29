@@ -6,7 +6,9 @@ const { LineTensionCalculator } = runtime.importModule("src/game/domain/fishing/
 const config = { enabled: true, alignment: { enabled: false }, tension: {
   towardFishCompensation: { enabled: true, ratePerSecond: 4, loadCurvePower: 1, movementEpsilonPx: 0.001 },
 } };
-const stage = new FightLandingTensionStage({ config: {}, physicsConfig: { getRodControlConfig: () => config } });
+const fightTension = () => ({ slackTensionKg: 0, slackMinMeters: 0.05 });
+const stage = new FightLandingTensionStage({ config: {}, physicsConfig: { getRodControlConfig: () => config,
+  getFightTensionConfig: fightTension } });
 const args = {
   tensionSystem: new LineTensionCalculator(),
   stressSystem: { getEffectiveRodMaxLoadKg: () => 10, getEffectiveLineSystemMaxLoadKg: () => 10,
@@ -55,7 +57,7 @@ const stress = new TackleStressSystem({ rod: { getEffectiveMaxLoadKg: () => 10 }
   lineSystem: { getEffectiveLineMaxLoadKg: () => 10 },
   config: { tackleStress: { enabled: false } }, devFlags: { isEnabled: () => false } });
 const finalStage = new FightLandingTensionStage({ config: {}, physicsConfig: {
-  getRodControlConfig: () => config, getLandingLiftConfig: () => ({ enabled: false }),
+  getRodControlConfig: () => config, getLandingLiftConfig: () => ({ enabled: false }), getFightTensionConfig: fightTension,
   getTensionConfig: () => ({ kgSmoothPerSecond: 18, tackleStress: { enabled: false } }),
 } });
 const frameArgs = { ...args, stressSystem: stress };

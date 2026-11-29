@@ -1,6 +1,7 @@
 import { LandingLiftReadinessPolicy } from "../../domain/fishing/landing_lift_readiness_policy.js";
 import { LandingLiftTensionCalculator } from "../../domain/fishing/landing_lift_tension_calculator.js";
 import { hasLineReserve } from "../../domain/fishing/line_state_queries.js";
+import { LooseLineCalculator } from "../../domain/fishing/loose_line_calculator.js";
 import { RodSideTensionCompensation } from "../../domain/fishing/rod_side_tension_compensation.js";
 
 // Fight pipeline stages update_final_tension and resolve_landing_frame: the step's final tension including the
@@ -9,6 +10,7 @@ export class FightLandingTensionStage {
   #landingLiftCalculator = new LandingLiftTensionCalculator();
   #landingLiftHoldKg = 0;
   #landingLiftReadinessPolicy = new LandingLiftReadinessPolicy();
+  #looseLineCalculator = new LooseLineCalculator();
   #config;
   #physicsConfig;
   #sideCompensation = new RodSideTensionCompensation();
@@ -112,15 +114,31 @@ export class FightLandingTensionStage {
     const baseTotalTensionKg =
       fishRetrieveResult.totalTensionKg ?? fishRetrieveResult.lineTensionKg;
     const landingLiftActive = !!landingLift?.active;
-    const uncompensatedFishKg = landingLiftActive
-      ? landingLift.fishTensionKg
-      : baseFishTensionKg;
-    const uncompensatedHoldKg = landingLiftActive
+    // TK-410: a slack line carries only slackTensionKg — neither the fish nor the player pulls through it.
+    const tensionConfig = this.#physicsConfig.getFightTensionConfig();
+    const slackMeters = landingLiftActive ? 0 : this.#looseLineCalculator.calculateActualSlackMeters({
+      hasReel: lineState?.hasReel === true,
+      playerHolding: !!rodPullResult?.active,
+      releasedMeters: lineState?.releasedMeters,
+      fishDistanceMeters: lineState?.distanceMeters,
+      strokeCreditMeters: rodPullResult?.rodStrokeWonMeters,
+      minSlackMeters: tensionConfig.slackMinMeters,
+    });
+    const slackLine = slackMeters > 0;
+    const slackTensionKg = Math.max(0, Number(tensionConfig.slackTensionKg) || 0);
+    const uncompensatedFishKg = slackLine
+      ? slackTensionKg
+      : landingLiftActive
+        ? landingLift.fishTensionKg
+        : baseFishTensionKg;
+    const uncompensatedHoldKg = slackLine || landingLiftActive
       ? 0
       : basePlayerHoldTensionKg + lateralTensionKg;
-    const uncompensatedTotalKg = landingLiftActive
-      ? landingLift.totalTensionKg
-      : Math.max(0, Number(baseTotalTensionKg) || 0) + lateralTensionKg;
+    const uncompensatedTotalKg = slackLine
+      ? slackTensionKg
+      : landingLiftActive
+        ? landingLift.totalTensionKg
+        : Math.max(0, Number(baseTotalTensionKg) || 0) + lateralTensionKg;
     const rodSideReliefKg = this.#sideCompensation.calculate({
       previousReliefKg: this.#sideReliefKg, tensionKg: uncompensatedTotalKg,
       rodLimitKg: stressSystem.getEffectiveRodMaxLoadKg(), dtSec, rodMotion,
@@ -145,9 +163,11 @@ export class FightLandingTensionStage {
       dragLocked: dragContext.dragLocked,
       dragAlreadyResolved:
         Number.isFinite(Number(fishRetrieveResult?.dragBlockedForceKg)),
-      shouldSlipDrag: !!fishRetrieveResult?.shouldSlipDrag,
+      shouldSlipDrag: !slackLine && !!fishRetrieveResult?.shouldSlipDrag,
       landingLift,
     });
+    result.slackMeters = slackMeters;
+    result.slackLine = slackLine;
     result.rodSideReliefKg = rodSideReliefKg;
     result.rodSideReliefActive = rodSideReliefKg > 0;
     result.uncompensatedTensionKg = uncompensatedTotalKg;

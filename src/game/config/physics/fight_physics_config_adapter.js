@@ -333,6 +333,7 @@ export class FightPhysicsConfigAdapter {
     return {
       smoothingPerSecond: firstFinite(config.smoothingPerSecond, 10),
       slackTensionKg: firstFinite(config.slackTensionKg, 0),
+      slackMinMeters: firstFinite(config.slackMinMeters, 0.05),
       movableHoldTensionCapRatio: firstFinite(
         config.movableHoldTensionCapRatio,
         1,
