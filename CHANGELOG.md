@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.96 - Fight HUD: the tension bar keeps up (TK-419)
+
+- The tension bar now reaches a new value in about a quarter of a second instead of almost a second, so a fish's jerk or an overload shows right away; it still moves smoothly.
+
 ## v0.52.95 - Configuration cleanup (TK-417)
 
 - Removed about 40 configuration parameters that no code read (an unused hook-escape block, old line-breaking timers, unread rod-visual and drag-bar settings and others). The game plays exactly as before; DevTools «Конфіг» no longer lists them.
@@ -42,7 +46,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.87 - Weather export: every weather setting, only the changes (spec 189, stage B)
 
 - dev.html: «ПОГОДА» → «Експорт погоди» now carries every part the section edits — the lightning, starfall, water, emission screen, radiation hiss, Geiger counter and the location's current too — and only the changed parameters (was → is). `npm run apply:weather` applies just those, so a file still applies after the code changed elsewhere; a parameter changed in the code since the export is the only conflict. Old files still apply.
-
-## v0.52.86 - Weather settings in their own data files (spec 189, stage A)
-
-- No change in the game: the lightning, starfall, water, emission screen, radiation hiss, Geiger counter and the location's current now live in their own data files, so the weather export can carry them (next step).

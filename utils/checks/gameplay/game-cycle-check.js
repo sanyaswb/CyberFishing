@@ -1763,6 +1763,24 @@ function runDragProtectsTackleCheck() {
 
 runDragProtectsTackleCheck();
 
+// TK-419: the shown tension (HUD bar, rod clips) follows a 1 kg step to 90 % within 0.25 s with the game's own
+// smoothing (physics.tension, which the root tension no longer shadows).
+function runShownTensionResponseCheck() {
+  const config = createConfig();
+  if ("kgSmoothPerSecond" in (config.tension || {})) throw new Error("TK-419: one smoothing value, in physics.tension");
+  const equipment = createTestBuild({ rodMaxLoadKg: 20, reelMaxLoadKg: 20, lineMaxLoadKg: 20, hookMaxLoadKg: 20 });
+  const fight = createFightService({ config, rng: createRng() });
+  fight.startFight(createFish({ weightKg: 1 }), equipment);
+  const tensionConfig = new FightPhysicsConfigAdapter(config).getTensionConfig();
+  for (let frame = 0; frame < 15; frame++) {
+    fight.tensionMeter.updateTensionFrame({ visibleTensionKg: 1, totalTensionKg: 1, dtSec: 1 / 60, tensionConfig });
+  }
+  const shownKg = fight.tensionMeter.getTensionKg();
+  if (!(shownKg >= 0.9)) throw new Error("TK-419: the shown tension reaches 90 % in 0.25 s, got " + shownKg);
+}
+
+runShownTensionResponseCheck();
+
 function runFightScenario({
   name,
   equipment,

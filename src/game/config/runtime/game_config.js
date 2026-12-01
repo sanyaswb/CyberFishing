@@ -626,7 +626,6 @@ export const CONFIG = {
   physics: PHYSICS_CONFIG,
 
   tension: {
-    kgSmoothPerSecond: 2.5,
     // Pulse effect
     pulseSpeedBaseMultiplier: 0.05,
     pulseSpeedMax: 10,

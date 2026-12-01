@@ -69,8 +69,9 @@ export class TensionDebugModule extends ConsoleTableDebugModule {
       "Tie-break priority": Array.isArray(live.tieBreakPriority)
         ? live.tieBreakPriority.join(" > ")
         : "n/a",
+      // TK-419: the HUD smoothing lives in physics.tension (the root tension no longer repeats it).
       "Kg smoothing / sec": DebugFormatters.number(
-        config.kgSmoothPerSecond,
+        this.configSource()?.physics?.tension?.kgSmoothPerSecond,
         3,
       ),
       "Break threshold %": DebugFormatters.number(config.breakThreshold, 2),

@@ -1,5 +1,7 @@
 export const TENSION_PHYSICS_CONFIG = {
-  kgSmoothPerSecond: 2.5,
+  // TK-419: how fast the shown tension (HUD bar, rod clips) follows the real one: 90 % in ~2.3 / value seconds
+  // (10 → ~0.23 s). The stress and the breaks read the real tension, not this.
+  kgSmoothPerSecond: 10,
 
   tackleStress: {
     enabled: true,
