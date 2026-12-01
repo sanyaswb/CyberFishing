@@ -116,3 +116,8 @@
   без обриву діють). Перемога — `readiness.ready` (виловлена). Прибрано `LandingLiftTensionCalculator`,
   `LandingLiftReadinessPolicy`, `canLandByWeight`, `landing.lift`, `catchZone.maxLoadWeightRatio`. Формули —
   `docs/fishing_physics_formula_map.md` 7.3.
+- **Етап B — TK-415 (v0.52.93).** `src/game/domain/fishing/drag_lock_policy.js`: фрикціон не проковзує лише без
+  фрикціона або затягнутий і не слабший за найслабшу ланку; одне правило для `FishForceSystem`, `FightFishMotionStage`
+  і контексту фрикціона оркестратора (раніше три копії «≥ 0.999»). Решта D1 вже працювала: незатягнутий фрикціон
+  обмежує натяг своїм лімітом (TK-411), тож перевантажити снасть через нього можна, лише якщо ліміт ≥ ланки. Ліска,
+  випущена до кінця (немає запасу), тримає, як і раніше, — тоді фрикціон не має що віддати.

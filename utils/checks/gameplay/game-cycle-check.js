@@ -58,6 +58,7 @@ const GAMEPLAY_FILES = [
   "src/game/domain/fishing/fish_direction_intent_sampler.js",
   "src/game/domain/fishing/fish_fight_direction_resolver.js",
   "src/game/domain/fishing/drag_force_calculator.js",
+  "src/game/domain/fishing/drag_lock_policy.js",
   "src/game/domain/fishing/landing_mode_calculator.js",
   "src/game/domain/fishing/line_tension_calculator.js",
   "src/game/domain/fishing/line_constraint_state_resolver.js",
@@ -280,6 +281,7 @@ function createTestBuild({
   reelMaxLoadKg = 3,
   hookMaxLoadKg = 3,
   reelHasDrag = true,
+  dragMaxKg = reelMaxLoadKg,
 } = {}) {
   return {
     rod: hydrate("rods", "rod_test_feeder", {
@@ -290,7 +292,7 @@ function createTestBuild({
     reel: hydrate("reels", "reel_test", {
       instanceId: "cycle_reel",
       maxLoadKg: reelMaxLoadKg,
-      dragMaxKg: reelMaxLoadKg,
+      dragMaxKg,
       hasDrag: reelHasDrag,
       retrieveSpeedMetersPerSec: 1.2,
     }),
@@ -1721,6 +1723,46 @@ function runLandingModeCheck() {
 }
 
 runLandingModeCheck();
+
+// TK-415 (spec 190 D1): a fully closed drag weaker than the weakest tackle part still slips at its limit — a 3 kg
+// tackle with a 2 kg drag never gathers stress whatever the fish pulls; a 4 kg drag at 100 % holds and stresses it.
+function runDragProtectsTackleCheck() {
+  const recorded = checks.length;
+  const run = (dragMaxKg) => {
+    const config = createConfig();
+    const equipment = createTestBuild({ rodMaxLoadKg: 3, lineMaxLoadKg: 3, hookMaxLoadKg: 3, reelMaxLoadKg: 6, dragMaxKg });
+    const fishData = createFish({ weightKg: 30, basePower: 1, baseSpeed: 0.6, forceMultiplier: 1, speedMultiplier: 0.6 });
+    const cast = createCast({ config, equipment, distanceMeters: 12 });
+    const fight = createFightService({ config, rng: createRng() });
+    fight.startFight(fishData, equipment);
+    let peakStress = 0;
+    let peakTensionKg = 0;
+    let transition = null;
+    for (let frame = 0; frame < 150 && !transition; frame++) {
+      transition = fight.updateFight(1000 / 30, {
+        floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+        input: { isPulling: frame > 40, retrieve: false, pointerDown: false, dragIncrease: true,
+          pullDirection: { x: 0, y: 1 } },
+        env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+      }).transition || null;
+      const debug = fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds,
+        rodPos: cast.rodVirtualPos, screenOffset: 0, equipment });
+      peakStress = Math.max(peakStress, Number(debug.stressRatio) || 0);
+      peakTensionKg = Math.max(peakTensionKg, Number(debug.effectiveTensionKg) || 0);
+    }
+    return { peakStress, peakTensionKg, transition };
+  };
+  const protectedTackle = run(2);
+  if (protectedTackle.transition || protectedTackle.peakStress > 0 || protectedTackle.peakTensionKg > 2.000001) {
+    throw new Error("TK-415: a 2 kg drag protects a 3 kg tackle, got stress " + protectedTackle.peakStress +
+      ", tension " + protectedTackle.peakTensionKg + ", " + (protectedTackle.transition?.name || "none"));
+  }
+  const heldTackle = run(4);
+  if (!(heldTackle.peakStress > 0)) throw new Error("TK-415: a 4 kg drag at 100 % lets a 3 kg tackle be overloaded");
+  checks.length = recorded;
+}
+
+runDragProtectsTackleCheck();
 
 function runFightScenario({
   name,

@@ -20,6 +20,15 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-155 A closed drag weaker than the line let the line break (P2, in progress)
+Found: 2026-12-01, owner (spec 190 D1, TK-415).
+Reproduce: reel drag max 2 kg, rod / line / hook 3 kg, drag at 100 %, a strong fish pulls.
+Expected: the drag slips at 2 kg — the line cannot break while the drag can save it.
+Actual (before): a drag at ≥ 99.9 % counted as locked whatever its strength — the tension rose to 21 kg and broke the
+3 kg tackle.
+Notes: `DragLockPolicy` (FishForceSystem, FightFishMotionStage, FightPhysicsOrchestrator). game-cycle-check
+(runDragProtectsTackleCheck).
+
 ### G-154 Landing is a mode of its own: the fish weighs its plain weight (P2, in progress)
 Found: 2026-11-29, owner (spec 190, TK-414).
 Reproduce: a 0.8 kg fish on a 1 kg tackle in the catch zone, the player pulls.

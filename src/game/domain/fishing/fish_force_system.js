@@ -1,4 +1,5 @@
 import { DragForceCalculator } from "./drag_force_calculator.js";
+import { DragLockPolicy } from "./drag_lock_policy.js";
 import { EnduranceMovementDebuffCalculator } from "./endurance/endurance_movement_debuff_calculator.js";
 import { FishFightDirectionResolver } from "./fish_fight_direction_resolver.js";
 import { FishPhysicsProfile } from "../fish/fish_physics_profile.js";
@@ -260,8 +261,14 @@ export class FishForceSystem {
     });
     const hasReel = !!reel?.hasReel?.();
     const dragSupported = hasReel && reel?.hasDrag?.() !== false;
-    // TK-411: locked like the rest of the fight (FightPhysicsOrchestrator drag context) — no drag or fully closed.
-    const dragLocked = !dragSupported || clampUnit(dragRatio) >= 0.999;
+    // TK-411 / TK-415: locked like the rest of the fight (FightPhysicsOrchestrator drag context) — no drag, or fully
+    // closed and not weaker than the weakest tackle part (playerMaxLoadKg).
+    const dragLocked = DragLockPolicy.isLocked({
+      dragSupported,
+      dragRatio,
+      dragLimitKg: playerData.effectiveDragLimitKg,
+      weakestTackleLimitKg: playerMaxLoadKg,
+    });
 
     const outwardRatio = Math.max(
       0,

@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.93 - Fight: the drag protects the line (spec 190 stage B, TK-415)
+
+- A fully tightened drag that is weaker than the tackle still slips at its limit, so the line no longer breaks through it. The tackle can break only when the drag is at least as strong as its weakest part, or on a pole without a reel.
+
 ## v0.52.92 - Fight: landing is a mode of its own (spec 190 stage A, TK-414)
 
 - In the catch zone a pull lifts the fish out of the water: it stops fighting (states, motion, stamina and exhaustion stand still) and the line load grows from its base + your pull to its full weight — fast first, slower at the end, up to 3 s for a fish as heavy as the tackle. The full weight lands it.
@@ -41,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.84 - Lightning: how long a strike is seen (TK-406.1)
 
 - dev.html: ШТОРМ → «Блискавка — вигляд» → «Час видимості, с [від, до]» sets how long a strike is seen (0.5–0.9 s by default, random within); its flashes fill the first part («Спалахи: частка часу»), then it glows out by the end.
-
-## v0.52.83 - Procedural lightning in the sky (spec 188, stage A)
-
-- The storm's lightning strikes now show on the WebGL scene: a jagged branching bolt in the sky zones (where the stars fall), new every time, flickering 2–4 times; far strikes are shorter and dimmer. dev.html: «ПОГОДА» → «Блискавка» strikes now (and closes the panel on a phone); ШТОРМ → «Блискавка — вигляд» edits its look live.

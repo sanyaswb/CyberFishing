@@ -1,3 +1,4 @@
+import { DragLockPolicy } from "../../domain/fishing/drag_lock_policy.js";
 import { FISH_FIGHT_EVENT } from "../../domain/fish/fish_fight_event.js";
 import { LandingPolicyResolver } from "../../domain/fishing/landing_policy_resolver.js";
 import { LineConstrainedFishMotionResolver } from "../../domain/fishing/line_constrained_fish_motion_resolver.js";
@@ -131,6 +132,8 @@ export class FightFishMotionStage {
     const fishMotionDragContext = this.#resolveFishMotionDragContext({
       reel,
       dragSystem,
+      dragLimitKg: forceData.player?.effectiveDragLimitKg,
+      weakestTackleLimitKg: playerMaxLoadKg,
     });
     const fishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState({
       lineState,
@@ -373,16 +376,19 @@ export class FightFishMotionStage {
     return distancePx / Math.max(1, pixelsPerMeter);
   }
 
-  #resolveFishMotionDragContext({ reel, dragSystem } = {}) {
+  #resolveFishMotionDragContext({ reel, dragSystem, dragLimitKg, weakestTackleLimitKg } = {}) {
     const hasReel = !!reel.hasReel();
     const dragSupported = hasReel && reel.hasDrag() !== false;
     const clampedDrag = Math.max(
       0,
       Math.min(1, Number(dragSystem?.value) || 0),
     );
-    const dragLocked =
-      !dragSupported ||
-      clampedDrag >= 0.999;
+    const dragLocked = DragLockPolicy.isLocked({
+      dragSupported,
+      dragRatio: clampedDrag,
+      dragLimitKg,
+      weakestTackleLimitKg,
+    });
     return {
       clampedDrag,
       dragLocked,

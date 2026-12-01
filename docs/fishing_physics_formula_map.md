@@ -122,6 +122,11 @@ fishWonRadialForceKg = fishWonForceKg * radialAwayRatio;
 fishPullRadialForceKg = fishOppositionKg * radialAwayRatio;
 activeDrag = dragRatio > 0 && dragLimitKg > 0;
 
+// TK-415 (spec 190 D1), DragLockPolicy — one rule for the fish force, the fish motion and the fight drag context:
+// the drag cannot slip only without a drag (pole) or when fully closed AND not weaker than the weakest tackle part.
+// A closed drag weaker than the tackle still slips at its limit, so the tackle cannot be overloaded through it.
+dragLocked = !dragSupported || (dragRatio >= 0.999 && dragLimitKg >= weakestTackleLimitKg);
+
 // Threshold drag model:
 // - open drag blocks nothing;
 // - active drag blocks Y escape up to its kg limit;

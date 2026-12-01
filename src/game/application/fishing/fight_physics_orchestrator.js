@@ -8,6 +8,7 @@ import { FightPlayerPressureStage } from "./fight_player_pressure_stage.js";
 import { FightPoleSector } from "./fight_pole_sector.js";
 import { FightRodMovementStage } from "./fight_rod_movement_stage.js";
 import { FightStaminaFrameBuilder } from "./fight_stamina_frame_builder.js";
+import { DragLockPolicy } from "../../domain/fishing/drag_lock_policy.js";
 import { FishRetrieveSystem } from "../../domain/fishing/fish_retrieve_system.js";
 import { RecoverableLineCalculator } from "../../domain/fishing/recoverable_line_calculator.js";
 import { PlayerPullMotionSmoother } from "../../domain/fishing/player_pull_motion_smoother.js";
@@ -662,9 +663,12 @@ export class FightPhysicsOrchestrator {
     const effectiveDragLimitKg = Number.isFinite(Number(player.effectiveDragLimitKg))
       ? Number(player.effectiveDragLimitKg)
       : fallbackDragLimitKg;
-    const dragLocked =
-      !dragSupported ||
-      clampedDrag >= 0.999;
+    const dragLocked = DragLockPolicy.isLocked({
+      dragSupported,
+      dragRatio: clampedDrag,
+      dragLimitKg: effectiveDragLimitKg,
+      weakestTackleLimitKg: maxTackleLoadKg,
+    });
     const dragOpen =
       dragSupported &&
       !dragLocked &&
