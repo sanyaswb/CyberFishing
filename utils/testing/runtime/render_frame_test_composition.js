@@ -109,6 +109,8 @@ function checkRenderFrameComposition() {
   assert.deepEqual(passSections.slice(0,12),['+scene','-scene','+world','-world','+casting','-casting','+fishing','-fishing','+hud','-hud','+outcome','-outcome'],'the scene layer and each pass are probe sections (specs 101, 103)');
   assert.equal(passSections.length,frame.frameNumber*12);assert.equal(sceneFrames.length,frame.frameNumber);assert.equal(sceneFrames.at(-1),frame,'the scene gets the built frame');assert.equal(routerUpdates,frame.frameNumber,'one routing decision per frame (spec 104)');
   for(const reason of ['line','rod','reel','leader','hook','net_escape']){frame.reset();outcomeBuilder.buildInto({target:frame.outcome,intent:{visible:true,mode:'failed',reason}});assert(frame.outcome.gameOver.title);}
+  // Spec 191: the fish off the hook is an escape, not a snapped line.
+  frame.reset();outcomeBuilder.buildInto({target:frame.outcome,intent:{visible:true,mode:'failed',reason:'hook_escape'}});assert.equal(frame.outcome.gameOver.title,'FISH ESCAPED');
   assert.throws(()=>new c.GameRenderCoordinator({}),/requires stateMachine/);
 }
 

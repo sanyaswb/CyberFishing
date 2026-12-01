@@ -517,6 +517,20 @@ export class FightPhysicsConfigAdapter {
     };
   }
 
+  // Spec 191: the hook escape rolls (idle, overload, hook quality).
+  getHookEscapeConfig() {
+    const config = this.#physics().fight?.hookEscape || {};
+    return {
+      checkIntervalSec: firstFinite(config.checkIntervalSec, 1),
+      idleDelaySec: firstFinite(config.idleDelaySec, 5),
+      idleChance: firstFinite(config.idleChance, 0.1),
+      overloadBaseChance: firstFinite(config.overloadBaseChance, 0.01),
+      overloadStepChance: firstFinite(config.overloadStepChance, 0.01),
+      overloadStepRatio: firstFinite(config.overloadStepRatio, 0.1),
+      bestQualityMultiplier: firstFinite(config.bestQualityMultiplier, 0.3),
+    };
+  }
+
   getTensionConfig() {
     const config = this.#physics().tension || {};
     const displayConfig = this.#root().tension || {};

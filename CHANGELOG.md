@@ -2,6 +2,12 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.98 - Fight: the fish can come off the hook (spec 191, TK-420)
+
+- Every second of a fight the fish may shake the hook loose: after 5 s without a pull (or on a slack line) with a 10 % chance per second, and whenever the tension is above the weakest tackle part (1 % plus 1 % for every 10 % over). A fish heavier than the hook's limit escapes more often, a better hook less often (quality 10: × 0.3). The fight then ends with «FISH ESCAPED» and the bait is lost. No escapes while landing.
+- GOD MODE «Риба ніколи не зривається з гачка» works again: the fish never comes off, overload included.
+- The numbers are in DevTools «Конфіг» → `physics.fight.hookEscape`.
+
 ## v0.52.97 - Fight: a slack line stays slack at the strike (TK-418)
 
 - If the line hung slack when the fish bit, the fight now starts with that slack: the fish runs without tension at first and the reel takes the line up. Before, the strike pulled the line taut at once.
@@ -43,7 +49,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - The lightning no longer makes the GPU draw hundreds of invisible quads during a strike.
 - dev.html «ПОГОДА»: the fields at a slider's level and the links read their values without building a record on every live update; the weather import applies a file exactly as apply:weather does; apply:weather names a broken file's own reason first.
-
-## v0.52.88 - Weather export: a rule and a check that it stays complete (spec 189, stage C)
-
-- Checks only: a new weather setting that DevTools «ПОГОДА» can edit but the export would leave out now fails the checks; DEVELOPMENT_RULES «Weather export» says how to add or rename weather settings.

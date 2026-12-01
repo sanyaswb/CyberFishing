@@ -599,6 +599,34 @@
     "label": "Крива вилову",
     "description": "Ease-out навантаження до повної ваги: більше — швидший старт і повільніший кінець."
   },
+  "physics.fight.hookEscape.checkIntervalSec": {
+    "label": "Схід: перевірка кожні, с",
+    "description": "Як часто в бою кидається шанс сходу риби з гачка (не під час вилову)."
+  },
+  "physics.fight.hookEscape.idleDelaySec": {
+    "label": "Схід: пауза простою, с",
+    "description": "Скільки секунд поспіль гравець не тягне або ліска провисла, перш ніж починається шанс сходу за простій."
+  },
+  "physics.fight.hookEscape.idleChance": {
+    "label": "Схід: шанс за простій",
+    "description": "Шанс сходу за одну перевірку після паузи простою (0.1 = 10 %)."
+  },
+  "physics.fight.hookEscape.overloadBaseChance": {
+    "label": "Схід: шанс при перевантаженні",
+    "description": "Шанс сходу за перевірку, коли натяг вищий за найслабшу ланку снасті (0.01 = 1 %)."
+  },
+  "physics.fight.hookEscape.overloadStepChance": {
+    "label": "Схід: + шанс за крок перевантаження",
+    "description": "Додається до шансу за кожен повний крок перевантаження понад ліміт снасті."
+  },
+  "physics.fight.hookEscape.overloadStepRatio": {
+    "label": "Схід: крок перевантаження",
+    "description": "Розмір кроку як частка ліміту снасті (0.1 = кожні 10 % понад ліміт)."
+  },
+  "physics.fight.hookEscape.bestQualityMultiplier": {
+    "label": "Схід: множник найкращого гачка",
+    "description": "Множник шансу для гачка якості 10; якість 1 — × 1, між ними лінійно. Риба важча за ліміт гачка — шанс ще × вага / ліміт."
+  },
   "physics.tackle.line.defaultMaxLoadKg": {
     "label": "Стандартна міцність ліски",
     "description": "Fallback-міцність ліски, якщо конкретна ліска не має власного maxLoadKg."

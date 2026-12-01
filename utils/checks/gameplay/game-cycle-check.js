@@ -269,8 +269,9 @@ function createDevFlags() {
 // The production fishing composition with the check's hosts: the live runtime config, inactive DEV flags, the
 // deterministic step clock and no console loggers.
 function composeProductionFishingServices({ config, rng, clock, equipmentRules, baitRules, getRodVirtualPos,
-  getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder = null, devFlags = createDevFlags() }) {
-  return composeFishingServices({ config, rng, clock, stepClock: createStepClock(), devFlags,
+  getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder = null, devFlags = createDevFlags(), hookEscapeRng = null }) {
+  return composeFishingServices({ config, rng, hookEscapeRng: hookEscapeRng ?? createRng(), clock,
+    stepClock: createStepClock(), devFlags,
     runtimeConfig: CONFIG, equipmentRules, baitRules, castDistanceCalculator: new CastDistanceCalculator(config),
     getRodVirtualPos, getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder });
 }
@@ -1824,6 +1825,89 @@ function runBiteSlackIntoFightCheck() {
 
 runBiteSlackIntoFightCheck();
 
+// Spec 191 (TK-420): the fish comes off the hook — the chance per roll, the idle wait, GOD MODE and a real fight.
+// Silent (throws on failure) so the reported check list stays the behavior reference.
+function runHookEscapeCheck() {
+  const recorded = checks.length;
+  const near = (value, expected, message) => {
+    if (!(Math.abs(Number(value) - expected) < 0.000001)) throw new Error("TK-420: " + message + ": " + value + " != " + expected);
+  };
+  const config = createConfig();
+  const escapeConfig = config.fightPhysicsConfig.getHookEscapeConfig();
+  const Calculator = domainClass("HookEscapeChanceCalculator", "src/game/domain/fishing/hook_escape_chance_calculator.js");
+  const calculator = new Calculator();
+  const chance = (overrides) => calculator.calculate({ idleSec: 0, tensionKg: 1, weakestLimitKg: 2, fishWeightKg: 1,
+    hookLimitKg: 4, hookQuality: 1, config: escapeConfig, ...overrides });
+  near(chance({ idleSec: 4.99 }), 0, "no idle chance before 5 s");
+  near(chance({ idleSec: 5 }), 0.1, "idle chance after 5 s");
+  near(chance({ tensionKg: 2.5 }), 0.01 + 0.01 * 2, "overload 25 % over the weakest part");
+  near(chance({ idleSec: 5, tensionKg: 2.5 }), 1 - 0.9 * 0.97, "idle and overload together");
+  near(chance({ idleSec: 5, fishWeightKg: 5 }), 0.1 * 1.25, "a fish heavier than the hook");
+  near(chance({ idleSec: 5, hookQuality: 10 }), 0.1 * 0.3, "the best hook");
+  near(chance({ idleSec: 5, hookQuality: 5.5 }), 0.1 * 0.65, "a middle hook");
+
+  const Process = domainClass("HookEscapeProcess", "src/game/application/fishing/hook_escape_process.js");
+  const Hook = domainClass("Hook", "src/game/domain/tackle/hook.js");
+  const hook = new Hook({ maxLoadKg: 4, quality: 1 });
+  const sequence = (devFlags) => {
+    const process = new Process({ rng: { next: () => 0.05 }, physicsConfig: config.fightPhysicsConfig, devFlags });
+    process.reset();
+    return (pullHeld, steps, extra = {}) => {
+      for (let step = 1; step <= steps; step++) {
+        if (process.update({ dtMs: 50, control: { pullHeld, slackLine: false }, landingActive: false, tensionKg: 1,
+          weakestLimitKg: 2, fishWeightKg: 1, hook, ...extra })) return { escapedAt: step, process };
+      }
+      return { escapedAt: null, process };
+    };
+  };
+  const idle = sequence(createDevFlags())(false, 200);
+  if (idle.escapedAt !== 100) throw new Error("TK-420: idle escapes at the 5 s roll, step " + idle.escapedAt);
+  const pulling = sequence(createDevFlags())(true, 400);
+  if (pulling.escapedAt !== null || pulling.process.getDiagnostics().rolls !== 0) {
+    throw new Error("TK-420: a pull on a taut line rolls nothing");
+  }
+  const godMode = sequence({ isEnabled: (flag) => flag === "noHookEscape" })(false, 400, { tensionKg: 6 });
+  if (godMode.escapedAt !== null || godMode.process.getDiagnostics().rolls !== 0) {
+    throw new Error("TK-420: GOD MODE noHookEscape — no escape and no roll, even overloaded");
+  }
+  const landing = sequence(createDevFlags())(false, 400, { landingActive: true });
+  if (landing.escapedAt !== null) throw new Error("TK-420: no escape while landing");
+  const godReader = new GameplayOverrideReader({ debug: { godMode: { enabled: true, noHookEscape: true } } });
+  if (new DevFlagsProvider({ config: {}, godModeSource: () => godReader }).isEnabled("noHookEscape") !== true) {
+    throw new Error("TK-420: the GOD MODE switch reaches the noHookEscape flag");
+  }
+
+  // A real fight: the player never pulls — the fish comes off at the 5 s roll; with GOD MODE it stays on.
+  const fightUntilEscape = (devFlags) => {
+    const fightConfig = createConfig();
+    const equipment = createTestBuild({ rodMaxLoadKg: 20, reelMaxLoadKg: 20, lineMaxLoadKg: 20, hookMaxLoadKg: 20 });
+    const fishData = createFish({ weightKg: 1, basePower: 0.5, baseSpeed: 0, forceMultiplier: 0, speedMultiplier: 0 });
+    const cast = createCast({ config: fightConfig, equipment, distanceMeters: 12 });
+    const fight = createFightService({ config: fightConfig, rng: createRng(), devFlags, hookEscapeRng: { next: () => 0.05 } });
+    fight.startFight(fishData, equipment);
+    for (let frame = 1; frame <= 240; frame++) {
+      const result = fight.updateFight(1000 / 30, {
+        floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+        input: { isPulling: false, retrieve: false, pointerDown: false, pullDirection: { x: 0, y: 1 } },
+        env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+      });
+      if (result.transition) return { frame, transition: result.transition };
+    }
+    return { frame: null, transition: null };
+  };
+  const escaped = fightUntilEscape(undefined);
+  if (escaped.transition?.name !== "failed" || escaped.transition.data?.reason !== "hook_escape" ||
+    !(escaped.frame >= 149 && escaped.frame <= 152)) {
+    throw new Error("TK-420: an idle fight ends with hook_escape at ~5 s, frame " + escaped.frame + " " +
+      JSON.stringify(escaped.transition?.data?.reason));
+  }
+  const kept = fightUntilEscape({ isEnabled: (flag) => flag === "noHookEscape" });
+  if (kept.transition !== null) throw new Error("TK-420: GOD MODE keeps the fish on the hook");
+  checks.length = recorded;
+}
+
+runHookEscapeCheck();
+
 function runFightScenario({
   name,
   equipment,
@@ -2066,11 +2150,12 @@ function createStepClock() {
 }
 
 // FightService from the production fishing composition; only casting is unused by the fight scenarios.
-function createFightService({ config, rng, fightDiagnostics = true, devFlags = undefined }) {
+function createFightService({ config, rng, fightDiagnostics = true, devFlags = undefined, hookEscapeRng = null }) {
   return composeProductionFishingServices({
     config,
     rng,
     devFlags,
+    hookEscapeRng,
     clock: { now: 1000 },
     equipmentRules: null,
     baitRules: null,
@@ -2620,8 +2705,11 @@ assert(lake.getCols() === 10 && lake.getRows() === 6 && cell !== null &&
       eq.feederChum.quantity--;eq.feederChum = null;consumes++;return true; },
   }, devFlags, equipmentRules: { isFeeder: () => true }, baitRules: {} });
   controller.applyFailureEquipmentLoss("hook", equipped);verify(losses === 1, "disabled override preserves ordinary failure loss");
+  // Spec 191: a fish off the hook takes the bait (silent: the reported list stays the behavior reference).
+  controller.applyFailureEquipmentLoss("hook_escape", equipped);
+  if (losses !== 2) throw new Error("TK-420: a fish off the hook takes the bait");
   overrideConfig.debug.godMode.noEquipmentLoss = true;controller.applyFailureEquipmentLoss("hook", equipped);
-  verify(losses === 1, "DEV noEquipmentLoss prevents failure consumption through the injected reader");
+  verify(losses === 2, "DEV noEquipmentLoss prevents failure consumption through the injected reader");
   const sharedEnv = { chumTargets: [] }, targets = sharedEnv.chumTargets;
   const feederFloat = { ...floatEntity, getChumBonus: elapsed => ({ isExpired: elapsed >= 1, bonus: 2, targets: ["fish"] }) };
   const feederEnvironment = new BiteEnvironmentService({ world: gameWorld, env: environment, chum,

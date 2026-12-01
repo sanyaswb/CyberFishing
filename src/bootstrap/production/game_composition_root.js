@@ -2567,6 +2567,7 @@ export class GameCompositionRoot {
     const { castService, fightService } = composeFishingServices({
       config,
       rng,
+      hookEscapeRng: new SeededRng(`${this.#sessionSeed()}:hookEscape`),
       clock,
       stepClock: () => clock.highResolutionNow(),
       devFlags,

@@ -34,15 +34,20 @@ export class FightService {
   #fightSessionOptions = {};
 
   #fightSessionFactory;
+  #hookEscape;
 
+  // hookEscape: HookEscapeProcess (spec 191) on the session's hook escape random stream, composed by bootstrap.
   constructor({
     config,
     rng,
     devFlags,
+    hookEscape,
     fightSessionFactory = null,
     forceService = null,
     catchResolver = null,
   }) {
+    if (typeof hookEscape?.update !== "function") throw new TypeError("FightService requires hookEscape.update");
+    this.#hookEscape = hookEscape;
     this.#config = config;
     this.#physicsConfig = config?.fightPhysicsConfig;
     this.#rng = rng;
@@ -88,6 +93,12 @@ export class FightService {
     this.#fishData = fishData;
     this.#staminaController = session.staminaController;
     this.#catchResolver.reset?.();
+    this.#hookEscape.reset();
+  }
+
+  // Spec 191: the hook escape's idle time and last roll (DEV diagnostics, checks).
+  getHookEscapeDiagnostics() {
+    return this.#hookEscape.getDiagnostics();
   }
 
   syncEquipment(equipment) {
@@ -197,6 +208,17 @@ export class FightService {
       landingFrame,
     });
     if (resolution.transition) return { transition: resolution.transition };
+    if (this.#hookEscape.update({
+      dtMs: dt,
+      control: forceData.fightFrame.control,
+      landingActive: landingFrame?.mode?.active === true,
+      tensionKg: landingFrame?.tension?.totalTensionKg,
+      weakestLimitKg: this.#tensionMeter.getEffectiveMaxTackleLoadKg(),
+      fishWeightKg: fishData?.weight,
+      hook: this.#hook,
+    })) {
+      return { transition: { name: "failed", data: { reason: "hook_escape", fish: fishData } } };
+    }
     return {};
   }
 

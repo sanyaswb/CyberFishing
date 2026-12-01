@@ -43,6 +43,8 @@ export class FightPhysicsOrchestrator {
   };
   #debug = {};
   #fightFrame = {};
+  // Spec 191: what the hook escape reads of this step — whether the player holds the rod and whether the line is slack.
+  #controlFrame = { pullHeld: false, slackLine: false };
   #playerMaxPowerY = 0;
   #diagnosticsSnapshotBuilder;
 
@@ -536,6 +538,9 @@ export class FightPhysicsOrchestrator {
       stressSystem.setDiagnostics(this.#debug);
     }
 
+    const controlFrame = this.#controlFrame;
+    controlFrame.pullHeld = isPullMode;
+    controlFrame.slackLine = tensionResult.slackLine === true;
     return {
       consumedSwipe: false,
       forces: {
@@ -550,6 +555,7 @@ export class FightPhysicsOrchestrator {
       fightFrame: {
         landing: landingFrame,
         stamina: staminaFrame,
+        control: controlFrame,
       },
     };
   }

@@ -206,6 +206,25 @@ While landing the fish motion stage runs with no time passing (states, own motio
 FightService does not update its stamina or exhaustion. A fish heavier than the weakest part can only be taken with the
 net.
 
+## 7.4. Hook escape (spec 191, TK-420)
+
+```js
+// HookEscapeProcess (FightService, after the catch resolution); config physics.fight.hookEscape.
+// GOD MODE noHookEscape or landing mode: no roll, idle time reset.
+idle = !pullHeld || slackLine;            // the fight's control frame (FightPhysicsOrchestrator)
+idleSec = idle ? idleSec + dt : 0;        // dt as the fight counts it (≤ maxDtMs)
+// every checkIntervalSec (one roll per step at most):
+idleChance = idleSec >= idleDelaySec ? idleChance : 0;
+overRatio = totalTensionKg / weakestTackleLimitKg - 1;
+overloadChance = overRatio > 0 ? overloadBaseChance + overloadStepChance * floor(overRatio / overloadStepRatio) : 0;
+chance = (1 - (1 - idleChance) * (1 - overloadChance))
+  * max(1, fishWeightKg / hookEffectiveMaxLoadKg)
+  * lerp(1, bestQualityMultiplier, (hookQuality - 1) / 9);
+escaped = hookEscapeRng.next() < chance;  // own stream <seed>:hookEscape
+```
+
+An escape ends the fight `failed` with the reason `hook_escape` («FISH ESCAPED»; the bait is lost).
+
 ## 8. Reel hold
 
 ```js

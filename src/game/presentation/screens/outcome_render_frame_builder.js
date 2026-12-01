@@ -29,13 +29,15 @@ export class OutcomeRenderFrameBuilder {
       title = "LEADER SNAPPED";
       titleColor = "#ff6644";
       description = "The leader was the weakest part of the rig.";
-    } else if (reason === "hook" || reason === "net_escape") {
+    } else if (reason === "hook" || reason === "net_escape" || reason === "hook_escape") {
       title = "FISH ESCAPED";
       titleColor = "#ffaa00";
       description =
         reason === "net_escape"
           ? "The fish was too heavy and broke out of the net!"
-          : "The hook bent and the fish got away.";
+          : reason === "hook_escape"
+            ? "The fish shook the hook loose."
+            : "The hook bent and the fish got away.";
     }
     target.visible = true;
     target.width = this.#canvasMetrics.width;

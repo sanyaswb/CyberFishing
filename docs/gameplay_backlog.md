@@ -28,13 +28,16 @@ Actual (before): LineSystem's first update released exactly the fish's distance 
 Notes: CastRodControl.getSlackMeters → BitingState → FightService options → LineSystem.setInitialSlackMeters. DEV
 CONFIG.debug.biteSlackIntoFight false restores the old start. game-cycle-check (runBiteSlackIntoFightCheck).
 
-### G-156 Hook escape on a slack line or a dominant fish — not implemented (P3, open: idea)
+### G-156 Hook escape on a slack line or a dominant fish (P3, in progress: spec 191)
 Found: 2026-12-01, TK-417 (CONFIG cleanup).
-Reproduce: none — CONFIG.hookMechanics (safe tension thresholds, base escape chance, chance per 10 % tension, fish
-dominance, slack-line penalty after 10 s with 10 % escape) was never read by any code; removed as dead configuration.
-Expected: owner's decision whether the fish should come off the hook (slack line held too long, tension far above the
-safe threshold) — a new mechanic with its own config and a spec, not the old parameters back.
-Notes: the old values are in git history (game_config.js before TK-417).
+Reproduce (before): hook a fish and do not pull — it stays on the hook forever; GOD MODE «Риба ніколи не зривається з
+гачка» (`noHookEscape`) had no reader. The old `physics_system.js#evaluateHookRisk` was lost in a46ada6d (2026-05-16).
+Expected: owner's decisions of 2026-12-01 (spec 191 D1–D5): a roll every second of fight time (not while landing);
+idle (no pull or a slack line) for 5 s → 10 %; tension above the weakest part → 1 % + 1 % per full 10 % over; × weight
+/ hook limit for a heavier fish; hook quality 1…10 → × 1…0.3; GOD MODE noHookEscape — no escape at all.
+Notes: TK-420 — HookEscapeChanceCalculator (domain), HookEscapeProcess (application, own random stream
+`<seed>:hookEscape`), FightService ends the fight `failed` / `hook_escape` (bait lost). Config
+`physics.fight.hookEscape`. game-cycle-check (runHookEscapeCheck).
 
 ### G-155 A closed drag weaker than the line let the line break (P2, in progress)
 Found: 2026-12-01, owner (spec 190 D1, TK-415).

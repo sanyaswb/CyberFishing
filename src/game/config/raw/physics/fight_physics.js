@@ -233,6 +233,20 @@ export const FIGHT_PHYSICS_CONFIG = {
     fishSpeedMultiplier: 0.5,
   },
 
+  // Spec 191: the fish can come off the hook — a roll every checkIntervalSec of fight time (not while landing).
+  hookEscape: {
+    checkIntervalSec: 1,
+    // Idle: the player does not hold the rod, or the line is slack, for idleDelaySec in a row — idleChance per roll.
+    idleDelaySec: 5,
+    idleChance: 0.1,
+    // Overload: tension above the weakest tackle part — base + step for every full stepRatio over the limit.
+    overloadBaseChance: 0.01,
+    overloadStepChance: 0.01,
+    overloadStepRatio: 0.1,
+    // Hook quality 1 → × 1, quality 10 → × bestQualityMultiplier (linear). A fish heavier than the hook: × weight / limit.
+    bestQualityMultiplier: 0.3,
+  },
+
   landing: {
     // Spec 190: landing mode — in the catch zone with a pull the fish weighs its plain weight.
     mode: {

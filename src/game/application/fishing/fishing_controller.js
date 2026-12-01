@@ -111,7 +111,8 @@ export class FishingController {
       reason === "leader" ||
       reason === "reel" ||
       reason === "hook" ||
-      reason === "net_escape"
+      reason === "net_escape" ||
+      reason === "hook_escape"
     ) {
       this.#equipment.consumeAllBaits(eq);
     }

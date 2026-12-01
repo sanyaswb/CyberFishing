@@ -110,7 +110,7 @@ async function checkStaminaLimits() {
   const fishCondition = new FishCondition(1, 1, stamina.fish, physics(500), {});
   const session = { fishCondition, fish: { updateRuntimeStats() {} }, tensionMeter: {}, fightPhysicsSystem: {} };
   const service = new FightService({ config: { stamina, fightPhysicsConfig: null }, rng: {}, devFlags: { isEnabled: () => false },
-    fightSessionFactory: { create: () => session }, forceService: {}, catchResolver: {} });
+    hookEscape: { update: () => false, reset() {} }, fightSessionFactory: { create: () => session }, forceService: {}, catchResolver: {} });
   const fishData = { level: 1, weight: 1, physics: physics(500) };
   service.startFight(fishData, {});
   assert.equal(fishCondition.maxEndurance, 1500);

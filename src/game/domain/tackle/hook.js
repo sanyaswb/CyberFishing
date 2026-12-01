@@ -33,6 +33,11 @@ export class Hook {
     return this.#maxLoadKg;
   }
 
+  // Spec 191 D4: the hook's quality grade lowers the chance of the fish coming off.
+  getQualityGrade() {
+    return this.#qualityGrade;
+  }
+
   getEffectiveMaxLoadKg() {
     if (!Number.isFinite(this.#maxLoadKg)) return Infinity;
     const loss =
