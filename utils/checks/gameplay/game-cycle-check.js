@@ -1043,7 +1043,6 @@ function runReelHoldStrokeGateCheck() {
       requireRodStrokeFull: true,
       delayMs: 0,
       strokeRatio: 1,
-      strokeToleranceMeters: 0.001,
     },
     hasReel: true,
     playerHoldActive: true,
@@ -1308,7 +1307,6 @@ function runReelHoldConfigSourceCheck() {
     requireRodStrokeFull: true,
     delayMs: 0,
     strokeRatio: 1,
-    strokeToleranceMeters: 0.001,
   };
   config.physics.tackle.reel.holdRecoverAfterFullStrokeMs = false;
   config.physics.tackle.reel.holdRecoverStrokeRatio = 0.25;
@@ -1319,7 +1317,8 @@ function runReelHoldConfigSourceCheck() {
   assertApprox(reelHold.delayMs, 0, 0.000001, "legacy tackle reel hold delay no longer overrides reel hold config");
   assertApprox(reelHold.strokeRatio, 1, 0.000001, "legacy tackle reel hold ratio no longer overrides reel hold config");
   assertApprox(reelHold.strokeRatioTolerance, 0.001, 0.000001, "reel hold ratio tolerance defaults to a small precision guard");
-  assertApprox(reelHold.strokeToleranceMeters, 0.001, 0.000001, "legacy tackle reel hold tolerance no longer overrides reel hold config");
+  // TK-417: the reel hold has no metre tolerance any more (nothing read it); the legacy one must not reappear.
+  assert(!("strokeToleranceMeters" in reelHold), "legacy tackle reel hold tolerance no longer overrides reel hold config");
 }
 
 runReelHoldConfigSourceCheck();

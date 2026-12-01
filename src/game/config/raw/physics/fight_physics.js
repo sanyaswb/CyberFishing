@@ -207,24 +207,13 @@ export const FIGHT_PHYSICS_CONFIG = {
     rodVisual: {
       maxOffsetScreenRatio: 0.05,
       fallbackMaxOffsetPx: 55,
-      moveResponsiveness: 8,
-      returnResponsiveness: 5,
       edgePaddingPx: 16,
       clampToPlayableZone: true,
-      tightLineFollowsAppliedFish: true,
-      followFishMovementRatio: 1.0,
       freeLineUsesInputDrivenVisual: true,
-      freeLineResponsiveness: 10,
-      weightSpeed: {
-        fullSpeedMaxWeightRatio: 0.3,
-        minimumSpeedWeightRatio: 1.0,
-        minimumSpeedRatio: 0.5,
-      },
     },
   },
 
   tension: {
-    smoothingPerSecond: 10.0,
     // TK-410: a reel's line is slack when its free line (released past the fish) beyond the rod stroke's won metres
     // is longer than slackMinMeters while the player does not hold the rod; the line then pulls with slackTensionKg.
     slackTensionKg: 0.0,
@@ -238,7 +227,6 @@ export const FIGHT_PHYSICS_CONFIG = {
     delayMs: 0,
     strokeRatio: 1.0,
     strokeRatioTolerance: 0.001,
-    strokeToleranceMeters: 0.001,
   },
 
   reelRecovery: {

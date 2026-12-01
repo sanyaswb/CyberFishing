@@ -32,9 +32,6 @@ export class ConfigProvider {
   get casting() {
     return this.#config.casting || {};
   }
-  get hookMechanics() {
-    return this.#config.hookMechanics || {};
-  }
   get feederConfig() {
     return this.#config.feederConfig || {};
   }

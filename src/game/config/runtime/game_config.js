@@ -136,7 +136,6 @@ export const CONFIG = {
       maxDistancePx: 0, // Maximum displacement per drag; 0 uses the full map bounds.
       wheelStepPx: 40, // Distance for one wheel line; pixel-mode trackpads keep their native delta.
     },
-    dragRadius: 200,
     swipeResistanceY: 200,
     dragControlActivationPx: 30,
     pullHoldMinMs: 120,
@@ -487,23 +486,9 @@ export const CONFIG = {
     guaranteedRings: [2, 3],
   },
 
-  hookMechanics: {
-    safeTensionThreshold: 50,
-    safeTensionThresholdWeakFish: 90,
-    baseEscapeChance: 0.01,
-    chancePer10Tension: 0.01,
-    fishDominanceMultiplier: 1.5,
-    extremeDominanceBonus: 0.5,
-    checkIntervalMs: 1000,
-    slackLinePenaltyTimeMs: 10000,
-    slackLineEscapeChance: 0.1,
-  },
-
   stamina: {
     fish: {
       baseStamina: 500,
-      baseStaminaMultiplier: 50,
-      flatBonus: 500,
       staminaRatioFromEndurance: 0.1,
       staminaBossMultiplier: 1.5,
     },
@@ -575,8 +560,6 @@ export const CONFIG = {
           maxBonusMultiplier: 1.0,
         },
       },
-      baseStaminaMultiplier: 50,
-      flatBonus: 500,
       enduranceDrain: {
         active: {
           enabled: true,
@@ -644,21 +627,14 @@ export const CONFIG = {
 
   tension: {
     kgSmoothPerSecond: 2.5,
-    // 100% tension is the deterministic failure threshold.
-    overloadGraceMs: 0,
     // Pulse effect
     pulseSpeedBaseMultiplier: 0.05,
     pulseSpeedMax: 10,
     pulseTensionDivisor: 10,
     pulseMagnitude: 0.5, // 0.5 + sin() * 0.5 = 0 to 1
 
-    // Line breaking mechanic
-    // breakThreshold: 100, // Tension % at which timer starts
-    // breakTimeout: 1500, // Milliseconds in red zone before line breaks
-
+    // Tension % from which the HUD shows the STRESS bar (TackleStressBarVisibility) and the DEV tension report reads.
     breakThreshold: 100,
-    baseBreakTime: 1000,
-    timePerEquipmentLevel: 100,
 
     // Canvas HUD bar styling lives in CONFIG.ui.hudStyles.
   },
@@ -807,7 +783,6 @@ export const CONFIG = {
           labelColor: "#ff0000",
           labelFont: "bold 10px monospace",
           valueFont: "bold 10px monospace",
-          labelPrefix: "STRESS",
         },
 
         // Spec 190 D9: the landing bar (shown in the catch zone; 100 % = landed), green instead of the tension's
@@ -844,13 +819,6 @@ export const CONFIG = {
           exhaustion: {
             fillColor: "#ff4444",
           },
-        },
-
-        drag: {
-          heightRatio: 0.65,
-          minHeight: 8,
-          yOffset: 14,
-          fillColor: "#73c2fb",
         },
 
         rodStroke: {

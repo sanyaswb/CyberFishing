@@ -331,7 +331,6 @@ export class FightPhysicsConfigAdapter {
   getFightTensionConfig() {
     const config = this.#physics().fight?.tension || {};
     return {
-      smoothingPerSecond: firstFinite(config.smoothingPerSecond, 10),
       slackTensionKg: firstFinite(config.slackTensionKg, 0),
       slackMinMeters: firstFinite(config.slackMinMeters, 0.05),
       movableHoldTensionCapRatio: firstFinite(
@@ -422,8 +421,6 @@ export class FightPhysicsConfigAdapter {
     return {
       minRatio: firstFinite(config.minRatio, 0),
       maxRatio: firstFinite(config.maxRatio, 1),
-      tensionGrowthPower: firstFinite(config.tensionGrowthPower, 1.6),
-      autoRetrieveEnabled: config.autoRetrieveEnabled ?? true,
       creepReleaseRatio: firstFinite(config.creepReleaseRatio, 0),
       pointerControlEnabled: config.pointerControl?.enabled ?? true,
       powerSwipePx: firstFinite(config.pointerControl?.powerSwipePx, 200),
@@ -462,11 +459,6 @@ export class FightPhysicsConfigAdapter {
       strokeRatio: firstFinite(fight.strokeRatio, 1),
       strokeRatioTolerance: firstFinite(
         fight.strokeRatioTolerance,
-        0.001,
-      ),
-      strokeToleranceMeters: firstFinite(
-        fight.strokeToleranceMeters,
-        this.getRodHoldConfig().minStrokeMeters,
         0.001,
       ),
     };
@@ -528,17 +520,10 @@ export class FightPhysicsConfigAdapter {
   getTensionConfig() {
     const config = this.#physics().tension || {};
     const displayConfig = this.#root().tension || {};
-    const breaking = config.breaking || {};
     return {
       ...displayConfig,
       ...config,
       tackleStress: this.getTackleStressConfig(),
-      breakThreshold: firstFinite(breaking.thresholdPercent, 100),
-      baseBreakTime: firstFinite(breaking.baseBreakTimeMs, 1000),
-      timePerEquipmentLevel: firstFinite(
-        breaking.timePerEquipmentLevelMs,
-        100,
-      ),
     };
   }
 

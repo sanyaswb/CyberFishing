@@ -395,10 +395,6 @@
     "label": "Масштаб симуляції",
     "description": "Скільки пікселів відповідає одному метру. Впливає на всі конвертації px ↔ м: дистанцію ліски, зони, швидкості та закид."
   },
-  "physics.simulation.fixedDtMs": {
-    "label": "Фіксований крок фізики",
-    "description": "Базовий крок оновлення фізики в мілісекундах для стабільної симуляції."
-  },
   "physics.simulation.maxDtMs": {
     "label": "Максимальний крок фізики",
     "description": "Верхня межа dt, щоб при лагах фізика не отримувала занадто великий стрибок часу."
@@ -462,10 +458,6 @@
   "physics.fight.rodHold.anglePenalty.maxPenaltyMultiplier": {
     "label": "Максимальний множник штрафу",
     "description": "0.9 означає -10% від hold-сили гравця."
-  },
-  "physics.fight.tension.smoothingPerSecond": {
-    "label": "Згладжування tension",
-    "description": "Швидкість згладжування відображення/стану tension."
   },
   "physics.fight.tension.slackTensionKg": {
     "label": "Tension при провисанні",
@@ -563,14 +555,6 @@
     "label": "Rod visual fallback offset",
     "description": "Fallback maximum rod visual offset in pixels."
   },
-  "physics.fight.rodControl.rodVisual.moveResponsiveness": {
-    "label": "Rod visual move responsiveness",
-    "description": "Base smoothing speed while input moves the visual rod sideways."
-  },
-  "physics.fight.rodControl.rodVisual.returnResponsiveness": {
-    "label": "Rod visual return responsiveness",
-    "description": "Smoothing speed while the visual rod returns after release."
-  },
   "physics.fight.rodControl.rodVisual.edgePaddingPx": {
     "label": "Rod visual edge padding",
     "description": "Minimum screen or playable-zone padding for the visual rod position."
@@ -578,18 +562,6 @@
   "physics.fight.rodControl.rodVisual.clampToPlayableZone": {
     "label": "Clamp rod visual to playable zone",
     "description": "Keeps the visual rod position inside the playable map zone when bounds are known."
-  },
-  "physics.fight.rodControl.rodVisual.weightSpeed.fullSpeedMaxWeightRatio": {
-    "label": "Rod visual full-speed weight ratio",
-    "description": "Fish-to-rod-load ratio at or below which visual sideways movement keeps full speed."
-  },
-  "physics.fight.rodControl.rodVisual.weightSpeed.minimumSpeedWeightRatio": {
-    "label": "Rod visual minimum-speed weight ratio",
-    "description": "Fish-to-rod-load ratio at which visual sideways movement reaches its minimum speed."
-  },
-  "physics.fight.rodControl.rodVisual.weightSpeed.minimumSpeedRatio": {
-    "label": "Rod visual minimum speed",
-    "description": "Lowest visual sideways speed multiplier for a fish at or above the configured load ratio."
   },
   "physics.fight.landing.catchZone.reel.landingDistanceMeters": {
     "label": "Landing distance для снасті з котушкою",
@@ -651,14 +623,6 @@
     "label": "Максимальна ліска махової",
     "description": "Максимальна споряджена довжина ліски без котушки як множник довжини вудки."
   },
-  "physics.tackle.line.fullExtensionTensionMultiplier": {
-    "label": "Множник натягу на повному розтягненні",
-    "description": "Множить tension, коли ліска фізично повністю витягнута."
-  },
-  "physics.tackle.line.slackTensionMultiplier": {
-    "label": "Множник натягу на слабині",
-    "description": "Множить tension, коли лінія має слабину. 0 означає, що слабина не дає натягу."
-  },
   "physics.tackle.line.constraintTolerancePx": {
     "label": "Допуск constraint ліски",
     "description": "Піксельний допуск перед тим, як система вважає, що риба досягла фізичної межі ліски."
@@ -670,14 +634,6 @@
   "physics.tackle.reelDrag.maxRatio": {
     "label": "Максимальний відсоток фрикціону",
     "description": "Верхня межа drag ratio."
-  },
-  "physics.tackle.reelDrag.tensionGrowthPower": {
-    "label": "Крива росту tension від фрикціону",
-    "description": "Експонента/крива, що визначає нелінійність росту tension від drag ratio."
-  },
-  "physics.tackle.reelDrag.autoRetrieveEnabled": {
-    "label": "Автоматична підмотка котушки",
-    "description": "Дозволяє котушці автоматично відновлювати виграну/слабку ліску за умовами ReelService."
   },
   "physics.tackle.reelDrag.creepReleaseRatio": {
     "label": "Мікро-прослизання фрикціону",
@@ -706,22 +662,6 @@
   "physics.tension.kgSmoothPerSecond": {
     "label": "Швидкість згладжування tension",
     "description": "Наскільки швидко поточний натяг у кг наближається до target tension."
-  },
-  "physics.tension.overloadGraceMs": {
-    "label": "Legacy overload grace",
-    "description": "Legacy/compatibility field. Stress-based tackle failure is controlled by physics.tension.tackleStress, not this value."
-  },
-  "physics.tension.breaking.thresholdPercent": {
-    "label": "Legacy/UI tension threshold",
-    "description": "Legacy/compatibility threshold for the visible tension UI. Gameplay failure is controlled by physics.tension.tackleStress."
-  },
-  "physics.tension.breaking.baseBreakTimeMs": {
-    "label": "Legacy break time",
-    "description": "Legacy/compatibility field. Gameplay failure timing now uses physics.tension.tackleStress.failureRoll and stress gain."
-  },
-  "physics.tension.breaking.timePerEquipmentLevelMs": {
-    "label": "Legacy level break time",
-    "description": "Legacy/compatibility field. Equipment level no longer changes direct overload break timing in the stress failure model."
   },
   "physics.tension.tackleStress.enabled": {
     "label": "Tackle stress enabled",
@@ -1027,10 +967,6 @@
     "label": "Reel hold stroke ratio tolerance",
     "description": "Small ratio tolerance used only for floating-point precision near full rod stroke."
   },
-  "physics.fight.reelHold.strokeToleranceMeters": {
-    "label": "Reel hold stroke tolerance",
-    "description": "Meter tolerance used to decide that rod stroke is effectively full."
-  },
   "physics.fight.rodControl.alignment.enabled": {
     "label": "Rod Control target alignment",
     "description": "When enabled, lateral control pulls fish toward the selected rod X target instead of moving endlessly by input direction."
@@ -1051,21 +987,9 @@
     "label": "Rod Control exact-center start threshold",
     "description": "Fish-to-rod X distance in pixels where a centered fish may choose either lateral control direction until release."
   },
-  "physics.fight.rodControl.rodVisual.tightLineFollowsAppliedFish": {
-    "label": "Tight-line rod follows fish movement",
-    "description": "When line is tight, the visual rod moves only from actual Rod Control fish displacement instead of raw input."
-  },
-  "physics.fight.rodControl.rodVisual.followFishMovementRatio": {
-    "label": "Rod visual follow-fish ratio",
-    "description": "How much visual rod offset is added from actual lateral fish movement in tight-line mode."
-  },
   "physics.fight.rodControl.rodVisual.freeLineUsesInputDrivenVisual": {
     "label": "Free-line visual follows input",
     "description": "When drag slip releases line, visual rod movement can follow input instead of actual fish movement."
-  },
-  "physics.fight.rodControl.rodVisual.freeLineResponsiveness": {
-    "label": "Free-line visual responsiveness",
-    "description": "Smoothing speed for input-driven visual rod movement while line is slipping/released."
   },
   "physics.fight.rodControl.rodAim.enabled": {
     "label": "Rod Aim enabled",

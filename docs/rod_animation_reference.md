@@ -180,7 +180,7 @@ The rod-control HUD bar shows **input percentage and direction**, plus delivered
 
 ## 6. Input and configuration caveats
 
-- `rodAim` is the active speed-based screen movement configuration. Several `rodVisual` fields remain in config but are not read by `RodVisualOffsetSystem`: `moveResponsiveness`, `returnResponsiveness`, `freeLineResponsiveness`, `tightLineFollowsAppliedFish`, `followFishMovementRatio` and `weightSpeed`. They do not currently tune the motion.
+- `rodAim` is the active speed-based screen movement configuration. `rodVisual` keeps only the fields `RodVisualOffsetSystem` reads (the unread responsiveness, follow and `weightSpeed` fields were removed in TK-417).
 - `rodVisual.freeLineUsesInputDrivenVisual` is still read. Range/padding/clamp settings in `rodVisual` also act as fallbacks when corresponding aim settings are absent.
 - Browser input uses gesture lock, direction hysteresis and width-dependent full-power distance. The action composer's pointer fallback recalculates from current raw displacement, uses the fallback distance, and has lower priority than browser control. Avoid using its fallback in isolation as a perfect browser-gesture simulation.
 - Keyboard direction switches do not reset the browser's stored ratio while lateral input remains active. The fight composer substitutes full keyboard input when the supplied ratio is zero. Releasing and repressing can retain part of the decaying ratio.

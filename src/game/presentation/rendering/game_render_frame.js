@@ -85,7 +85,6 @@ export class GameRenderFrame {
       tension: { visible: false },
       tackleStress: { visible: false },
       landing: { visible: false },
-      drag: { visible: false },
       holdCharges: { visible: false },
       playerPressureFatigue: { visible: false },
     };
@@ -160,7 +159,6 @@ export class GameRenderFrame {
     this.hud.tension.visible = false;
     this.hud.tackleStress.visible = false;
     this.hud.landing.visible = false;
-    this.hud.drag.visible = false;
     this.hud.holdCharges.visible = false;
     this.hud.playerPressureFatigue.visible = false;
     this.outcome.visible = false;

@@ -33,10 +33,7 @@ export class FishEndurancePointsCalculator {
     if (Number.isFinite(profileBase)) return Math.max(0, profileBase);
 
     const configBase = Number(staminaFishConfig?.baseStamina);
-    if (Number.isFinite(configBase)) return Math.max(0, configBase);
-
-    const legacyFlatBonus = Number(staminaFishConfig?.flatBonus);
-    return Number.isFinite(legacyFlatBonus) ? Math.max(0, legacyFlatBonus) : 500;
+    return Number.isFinite(configBase) ? Math.max(0, configBase) : 500;
   }
 
   #resolveBossMultiplier(staminaProfile, staminaFishConfig) {

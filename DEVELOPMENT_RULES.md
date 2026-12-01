@@ -86,6 +86,12 @@ exports a file and moves it into the code with `npm run apply:weather`; the file
   `upgradeLegacyEffects`); never tie a file to a part's whole content (no whole-part hashes, no «missing key» refusals);
 - DEV switches (`CONFIG.debug.*`, «Автоматична погода», holds in «Керування») are not part of the weather file.
 
+**No dead configuration (owner, 2026-12-01, TK-417).** A CONFIG parameter exists only while code reads it: a change
+that stops reading one removes it in the same commit, with its DevTools label (`parameter_labels.json`), its adapter
+default and every adapter output field nobody reads. The config-schema check fails while a CONFIG key name is read by
+no code outside the config definitions (catalogs keyed by ids are skipped); a name reused elsewhere passes it, so an
+adapter field that only copies a value through still needs a look.
+
 Rendering — **mandatory reading before any rendering work**: [docs/rendering.md](docs/rendering.md). That covers
 renderers, render passes, the canvas or its size, image assets and their sizes, Spine, the HUD over the canvas and the
 frame loop. It holds the incidents (blurred canvas and pixelated art, spec 100; portrait phones at 10–17 FPS from

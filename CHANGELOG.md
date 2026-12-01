@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.95 - Configuration cleanup (TK-417)
+
+- Removed about 40 configuration parameters that no code read (an unused hook-escape block, old line-breaking timers, unread rod-visual and drag-bar settings and others). The game plays exactly as before; DevTools «Конфіг» no longer lists them.
+
 ## v0.52.94 - Fight HUD: the green landing bar, only tension and landing for players (spec 190 stage C, TK-416)
 
 - In the catch zone a green «ВИЛОВ» bar appears under the tension bar: it fills while you lift the fish and reaches 100 % when the fish is landed; when you let go it drops quickly, slowing a little at the end.
@@ -42,7 +46,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.86 - Weather settings in their own data files (spec 189, stage A)
 
 - No change in the game: the lightning, starfall, water, emission screen, radiation hiss, Geiger counter and the location's current now live in their own data files, so the weather export can carry them (next step).
-
-## v0.52.85 - Lightning: the owner's time seen and branch angle (TK-406.2)
-
-- A strike is now seen 0.9–2.1 s and its branches leave the channel at 18–63° (the owner's values from DevTools).

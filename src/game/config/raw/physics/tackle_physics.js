@@ -6,16 +6,12 @@ export const TACKLE_PHYSICS_CONFIG = {
     noReelMinRodLengthMultiplier: 2.0,
     noReelExtraLengthMeters: 0.0,
     noReelRodLengthMultiplier: 2.0,
-    fullExtensionTensionMultiplier: 1.0,
-    slackTensionMultiplier: 0.0,
     constraintTolerancePx: 0.5,
   },
 
   reelDrag: {
     minRatio: 0,
     maxRatio: 1,
-    tensionGrowthPower: 1.6,
-    autoRetrieveEnabled: true,
     creepReleaseRatio: 0,
 
     pointerControl: {

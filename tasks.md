@@ -57,12 +57,23 @@
           стаміна, виснаження, натяг, вилов; DevTools «СЦЕНА WebGL» → «Шкали бою»: вимкнути / ввімкнути кожну, бій
           поводиться так само. Як виглядає зелена шкала (кольори, відступ під натягом) — скажіть, якщо поправити.
 
-- [ ] **TK-417 — великий cleanup CONFIG: прибрати мертві параметри** (власник, 2026-12-01: «Мертві параметри конфігу
-      так це обовязково потім після виконання зробив великий cleanup CONFIG»). Після spec 190. Знайти кожен параметр
-      CONFIG без споживача в коді (довести відсутність читання, зокрема через адаптери й DevTools-мітки), прибрати
-      разом з мітками й дефолтами адаптерів; відомі вже: `fight.tension.smoothingPerSecond`,
-      `line.slackTensionMultiplier`, `hookMechanics` (питання власнику — механіка чи прибрати). Звіт ігрового циклу
-      без змін.
+- [x] **TK-417 — великий cleanup CONFIG: прибрати мертві параметри** (власник, 2026-12-01: «Мертві параметри конфігу
+      так це обовязково потім після виконання зробив великий cleanup CONFIG») (v0.52.95). Аудит усіх 1119 листків
+      CONFIG (назва ключа в коді поза визначеннями; ключ поруч із батьківським; поля адаптерів, які ніхто не читає) і
+      ручна перевірка кандидатів. Прибрано: `input.dragRadius`; увесь `hookMechanics` + гетер `ConfigProvider`
+      (механіки сходу з гачка в коді немає — ідея в беклозі G-156); `stamina.fish/mechanics.baseStaminaMultiplier`,
+      `flatBonus` (запасне значення за наявного `baseStamina` — гілку прибрано); `tension.overloadGraceMs`,
+      `baseBreakTime`, `timePerEquipmentLevel`; `ui.hudStyles.bars.drag` + модель `hud.drag`,
+      `tackleStress.labelPrefix`; `physics.simulation.fixedDtMs`, `physics.tension.overloadGraceMs` і весь
+      `physics.tension.breaking`, `tackle.line.fullExtensionTensionMultiplier` / `slackTensionMultiplier`,
+      `tackle.reelDrag.tensionGrowthPower` / `autoRetrieveEnabled`, `fight.tension.smoothingPerSecond`,
+      `fight.reelHold.strokeToleranceMeters`, 8 полів `fight.rodControl.rodVisual`; поля адаптера, що їх копіювали;
+      19 міток DevTools. Лишено (читаються): `environment.water.currentInfluenceMultiplier` (течія), каталоги за id,
+      `radio.timeZoneCountries`. Перевірка `checkConfigParametersRead` (config-schema: назва кожного параметра CONFIG
+      читається кодом) падає на старому конфігу (25 параметрів); правило «No dead configuration» у
+      DEVELOPMENT_RULES. Звіт ігрового циклу без змін.
+    - [ ] **Перевірка власника TK-417:** гра поводиться як раніше (бій, натяг, стрес, вудка в бою, шкали HUD);
+          DevTools «Конфіг» без прибраних параметрів.
 
 - [ ] **TK-413 — снасть не рветься, коли її вже ніщо не тягне** (власник, 2026-11-29: «Запропоновану зміну приймаю»,
       N1 огляду ліски). Знайдено: перевірка обриву кожні 500 мс з шансом = стрес ішла й тоді, коли навантаження вже

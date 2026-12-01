@@ -305,7 +305,50 @@ async function checkTooltipProviderPaths() {
   }
 }
 
+// TK-417: every CONFIG parameter is read somewhere — its key name appears in code outside the config definitions
+// (a floor, not proof: a reused name passes). Catalogs keyed by ids and maps read by a runtime key are skipped; their
+// consumers are checked with their data.
+function checkConfigParametersRead() {
+  const runtime = new SourceRuntime();
+  const { createProductionConfigContext } = runtime.importModule("src/bootstrap/production/game_config_composition.js");
+  const config = createProductionConfigContext(null).baseConfig;
+  const definitions = (rel) => rel.startsWith("src/game/config/raw/") || rel.startsWith("src/game/config/databases/") ||
+    rel === "src/game/config/runtime/game_config.js" || rel === "src/game/config/physics/physics_config.js";
+  const sources = [];
+  const walkFiles = (dir) => {
+    for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = dir + "/" + entry.name;
+      if (entry.isDirectory()) walkFiles(rel);
+      else if (/\.(js|html|css)$/.test(entry.name) && !definitions(rel)) sources.push(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+    }
+  };
+  walkFiles("src");
+  for (const page of ["index.html", "dev.html"]) sources.push(fs.readFileSync(path.join(ROOT, page), "utf8"));
+  const corpus = sources.join("\n");
+  const skipped = [/^locations\.map\./, /^itemProgression\./, /^itemStatOverrides\./, /^statusEffects\./, /^radio\.channels/,
+    /^radio\.timeZoneCountries\./, /^liveBait\.species/, /^liveBait\.aquariumFeeds\./, /^spawns\./, /^rarity\./, /^colors\./];
+  const unread = [];
+  const seen = new Map();
+  const walk = (value, keys) => {
+    const joined = keys.join(".");
+    if (skipped.some((pattern) => pattern.test(joined))) return;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      for (const [key, child] of Object.entries(value)) walk(child, [...keys, key]);
+      return;
+    }
+    const name = keys[keys.length - 1];
+    if (/^\d+$/.test(name)) return;
+    if (!seen.has(name)) {
+      seen.set(name, new RegExp("(?<![A-Za-z0-9_$])" + name.replace(/\$/g, "\\$") + "(?![A-Za-z0-9_$])").test(corpus));
+    }
+    if (!seen.get(name)) unread.push(joined);
+  };
+  walk(config, []);
+  assert.deepEqual(unread, [], "every CONFIG parameter is read by some code (remove it with its label otherwise)");
+}
+
 checkComposedConfigs();
+checkConfigParametersRead();
 checkParameterDescriptions();
 checkNegativeFixtures();
 checkReporterReadsLiveLocationProfiles();

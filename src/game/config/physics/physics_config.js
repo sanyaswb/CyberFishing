@@ -7,7 +7,6 @@ import { CAST_ROD_CONTROL_CONFIG } from "../raw/physics/cast_rod_control_config.
 
 export const SIMULATION_PHYSICS_CONFIG = {
   pixelsPerMeter: 50,
-  fixedDtMs: 16.666,
   maxDtMs: 50,
 };
 

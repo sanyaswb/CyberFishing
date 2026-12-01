@@ -20,6 +20,14 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-156 Hook escape on a slack line or a dominant fish — not implemented (P3, open: idea)
+Found: 2026-12-01, TK-417 (CONFIG cleanup).
+Reproduce: none — CONFIG.hookMechanics (safe tension thresholds, base escape chance, chance per 10 % tension, fish
+dominance, slack-line penalty after 10 s with 10 % escape) was never read by any code; removed as dead configuration.
+Expected: owner's decision whether the fish should come off the hook (slack line held too long, tension far above the
+safe threshold) — a new mechanic with its own config and a spec, not the old parameters back.
+Notes: the old values are in git history (game_config.js before TK-417).
+
 ### G-155 A closed drag weaker than the line let the line break (P2, in progress)
 Found: 2026-12-01, owner (spec 190 D1, TK-415).
 Reproduce: reel drag max 2 kg, rod / line / hook 3 kg, drag at 100 %, a strong fish pulls.
