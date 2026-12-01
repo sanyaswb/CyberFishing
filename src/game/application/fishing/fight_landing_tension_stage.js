@@ -311,7 +311,8 @@ export class FightLandingTensionStage {
   #resolveLandingOutcome({ landing, tensionResult, stressSystem }) {
     if (!landing.active) return;
     if (tensionResult.shouldSlipDrag) {
-      this.#endLanding("drag_slip");      landing.waitRelease = true;
+      this.#endLanding("drag_slip");
+      landing.waitRelease = true;
       return;
     }
     const weakestLimitKg = Math.max(0, Number(stressSystem.getEffectiveMaxTackleLoadKg()) || 0);
