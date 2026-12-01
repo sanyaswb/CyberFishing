@@ -172,6 +172,10 @@ playerHoldTensionKg = slackLine ? 0 : /* taut model */;
 recoveredMeters = min(retrieveSpeed * dt, rodStrokeWonMeters + slackMeters, releasedMeters - fishDistanceMeters);
 ```
 
+TK-418: the fight starts with the bite's slack — `releasedMeters = min(spool, fishDistanceMeters + biteSlackMeters)`,
+`biteSlackMeters = max(0, castLineLengthBasePx - rodToFloatBasePx) / pixelsPerMeter` (CastRodControl, the last waiting
+or biting update). DEV `CONFIG.debug.biteSlackIntoFight: false` starts taut (biteSlackMeters 0).
+
 The tackle stress and the drag follow the slack tension (no stress, no slip). The fish moves freely inside the
 released radius until the line is taut again.
 

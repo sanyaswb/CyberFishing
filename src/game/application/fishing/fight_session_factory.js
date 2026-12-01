@@ -42,6 +42,11 @@ export class FightSessionFactory {
 
   create(fishData, equipment, options = {}) {
     const { rod, reel, hook, lineSystem } = this.createEquipment(equipment, options);
+    // TK-418: the bite's slack starts the fight (only here: an equipment change mid-fight keeps the line as it is).
+    // DEV CONFIG.debug.biteSlackIntoFight false (flag tautLineAtHookSet) brings back the old taut start.
+    lineSystem.setInitialSlackMeters(this.devFlags?.isEnabled?.("tautLineAtHookSet") === true
+      ? 0
+      : options.biteSlackMeters);
     const fish = new Fish(
       fishData.level,
       fishData.weight,

@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.97 - Fight: a slack line stays slack at the strike (TK-418)
+
+- If the line hung slack when the fish bit, the fight now starts with that slack: the fish runs without tension at first and the reel takes the line up. Before, the strike pulled the line taut at once.
+- On the development page «Провис ліски переходить у бій» in DevTools «Конфіг» switches back to the old taut start.
+
 ## v0.52.96 - Fight HUD: the tension bar keeps up (TK-419)
 
 - The tension bar now reaches a new value in about a quarter of a second instead of almost a second, so a fish's jerk or an overload shows right away; it still moves smoothly.
@@ -42,7 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.88 - Weather export: a rule and a check that it stays complete (spec 189, stage C)
 
 - Checks only: a new weather setting that DevTools «ПОГОДА» can edit but the export would leave out now fails the checks; DEVELOPMENT_RULES «Weather export» says how to add or rename weather settings.
-
-## v0.52.87 - Weather export: every weather setting, only the changes (spec 189, stage B)
-
-- dev.html: «ПОГОДА» → «Експорт погоди» now carries every part the section edits — the lightning, starfall, water, emission screen, radiation hiss, Geiger counter and the location's current too — and only the changed parameters (was → is). `npm run apply:weather` applies just those, so a file still applies after the code changed elsewhere; a parameter changed in the code since the export is the only conflict. Old files still apply.

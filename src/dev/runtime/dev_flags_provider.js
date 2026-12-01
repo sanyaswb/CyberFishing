@@ -26,6 +26,8 @@ export class DevFlagsProvider {
   isEnabled(flag) {
     // Spec 187 D21: dev.html starts with the automatic weather off when the owner left it off.
     if (flag === "frozenWeather") return this.#weatherSettings?.isManual() === true;
+    // TK-418: CONFIG.debug.biteSlackIntoFight false brings back the old hook set (the line taut at once).
+    if (flag === "tautLineAtHookSet") return this.#config.debug?.biteSlackIntoFight === false;
     if (flag === "showBoatRoute") return this.#zoneEditorState?.boatRoute === true;
     if (flag === "pauseDynamicZones") return this.#zoneEditorState?.enabled === true &&
       this.#zoneEditorState.editsLoadedLocation && this.#zoneEditorState.isEditable("dynamic") &&

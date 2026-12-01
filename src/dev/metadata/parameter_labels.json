@@ -1627,6 +1627,10 @@
     "label": "GOD зняти ефект утриманням",
     "description": "Утримати значок ефекту з таймером у HUD (горілка — сп'яніння) 500 мс — посередині з'являється хрестик (час не відкривається); наступний дотик знімає ефект. Короткий дотик, як і раніше, показує час. Ефекти, які тримає джерело (радіація локації, протигаз), не знімаються."
   },
+  "debug.biteSlackIntoFight": {
+    "label": "Провис ліски переходить у бій",
+    "description": "DEV: увімкнено — бій починається з провисом ліски, який був на момент клювання; вимкнено — стара логіка, підсічка одразу натягує ліску."
+  },
   "debug.godMode.forceAnomalyChance": {
     "label": "GOD anomaly chance 100%",
     "description": "Canonical anomaly chance override. The switch shown under Fixed Catch is linked to this same value, so both controls always change together."

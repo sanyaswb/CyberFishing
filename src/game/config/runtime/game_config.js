@@ -223,6 +223,9 @@ export const CONFIG = {
     seed: null, // Сід сесії (кльов, погода, вітер, викид). null — новий випадковий при кожному запуску; число — повтор сесії (TK-321.2).
     timeScale: 240, // Швидкість часу. 1 = реальний час. 60 = 1 ігрова година минає за 1 реальну хвилину.
     timeAccelerationEnabled: false,
+    // DEV (TK-418): провис ліски на момент клювання переходить у бій; false — стара логіка (підсічка одразу натягує ліску).
+    // Production завжди переносить провис.
+    biteSlackIntoFight: true,
 
     inventory: {
       showEffectiveStats: false,

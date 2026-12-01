@@ -20,6 +20,14 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-157 The hook set pulled the slack line taut at once (P2, in progress)
+Found: 2026-11-29, agent's line review; owner decision 2026-12-01 (TK-418).
+Reproduce: cast, bring the rod closer so the line hangs slack, wait for a bite and strike.
+Expected: the fight starts with the free line there was — the fish runs on a slack line, the reel takes it up.
+Actual (before): LineSystem's first update released exactly the fish's distance — the slack vanished at the strike.
+Notes: CastRodControl.getSlackMeters → BitingState → FightService options → LineSystem.setInitialSlackMeters. DEV
+CONFIG.debug.biteSlackIntoFight false restores the old start. game-cycle-check (runBiteSlackIntoFightCheck).
+
 ### G-156 Hook escape on a slack line or a dominant fish — not implemented (P3, open: idea)
 Found: 2026-12-01, TK-417 (CONFIG cleanup).
 Reproduce: none — CONFIG.hookMechanics (safe tension thresholds, base escape chance, chance per 10 % tension, fish

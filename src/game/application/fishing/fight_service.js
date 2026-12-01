@@ -61,11 +61,11 @@ export class FightService {
     this.#fightSessionOptions = {
       selectedDepthMeters: options?.selectedDepthMeters ?? null,
     };
-    const session = this.#fightSessionFactory.create(
-      fishData,
-      equipment,
-      this.#fightSessionOptions,
-    );
+    // TK-418: the bite's slack starts this fight only (an equipment change keeps the session options without it).
+    const session = this.#fightSessionFactory.create(fishData, equipment, {
+      ...this.#fightSessionOptions,
+      biteSlackMeters: options?.biteSlackMeters ?? 0,
+    });
     this.#rod = session.rod;
     this.#reel = session.reel;
     this.#hook = session.hook;

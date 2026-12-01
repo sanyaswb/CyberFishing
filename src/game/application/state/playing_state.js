@@ -27,6 +27,7 @@ export class PlayingState extends GameState {
     this.deps.fishing.consumeFirstBaitForFight(eq);
     this.deps.fight.startFight(fishData, eq, {
       selectedDepthMeters: this.getSelectedHookDepthMeters(),
+      biteSlackMeters: this.data.biteSlackMeters ?? 0,
     });
 
     const fightContext = this.#fightFrameContext;

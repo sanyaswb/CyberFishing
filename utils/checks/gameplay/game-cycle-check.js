@@ -269,8 +269,8 @@ function createDevFlags() {
 // The production fishing composition with the check's hosts: the live runtime config, inactive DEV flags, the
 // deterministic step clock and no console loggers.
 function composeProductionFishingServices({ config, rng, clock, equipmentRules, baitRules, getRodVirtualPos,
-  getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder = null }) {
-  return composeFishingServices({ config, rng, clock, stepClock: createStepClock(), devFlags: createDevFlags(),
+  getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder = null, devFlags = createDevFlags() }) {
+  return composeFishingServices({ config, rng, clock, stepClock: createStepClock(), devFlags,
     runtimeConfig: CONFIG, equipmentRules, baitRules, castDistanceCalculator: new CastDistanceCalculator(config),
     getRodVirtualPos, getDynamicBounds, getWaterMetric, fightDiagnosticsBuilder });
 }
@@ -1781,6 +1781,49 @@ function runShownTensionResponseCheck() {
 
 runShownTensionResponseCheck();
 
+// TK-418: the bite's slack starts the fight — 3 m of free line beyond a still fish: the line is slack (no tension)
+// and the reel winds it in; the DEV switch CONFIG.debug.biteSlackIntoFight false (flag tautLineAtHookSet) starts
+// taut as before.
+function runBiteSlackIntoFightCheck() {
+  const recorded = checks.length;
+  const start = (devFlags) => {
+    const config = createConfig();
+    const equipment = createTestBuild({ rodMaxLoadKg: 20, reelMaxLoadKg: 20, lineMaxLoadKg: 20, hookMaxLoadKg: 20 });
+    const fishData = createFish({ weightKg: 1, basePower: 0.5, baseSpeed: 0, forceMultiplier: 0, speedMultiplier: 0 });
+    const cast = createCast({ config, equipment, distanceMeters: 12 });
+    const fight = createFightService({ config, rng: createRng(), devFlags });
+    fight.startFight(fishData, equipment, { biteSlackMeters: 3 });
+    const step = () => {
+      fight.updateFight(1000 / 30, {
+        floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+        input: { isPulling: false, retrieve: false, pointerDown: false, pullDirection: { x: 0, y: 1 } },
+        env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+      });
+      const debug = fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds,
+        rodPos: cast.rodVirtualPos, screenOffset: 0, equipment });
+      return { free: Number(debug.lineReleasedMeters) - Number(debug.lineDistanceMeters), debug };
+    };
+    return step;
+  };
+  const slack = start(undefined);
+  const first = slack();
+  if (!(first.free > 2.5 && first.free <= 3.000001)) throw new Error("TK-418: the fight starts with the bite's slack, free " + first.free + " released " + first.debug.lineReleasedMeters + " distance " + first.debug.lineDistanceMeters + " slack " + first.debug.actualSlackMeters);
+  if (!(Number(first.debug.effectiveTensionKg) < 0.000001)) throw new Error("TK-418: the slack line does not pull");
+  let later = first;
+  for (let frame = 0; frame < 30; frame++) later = slack();
+  if (!(later.free < first.free - 0.1)) throw new Error("TK-418: the reel winds the slack in, free " + later.free);
+  const taut = start({ isEnabled: (flag) => flag === "tautLineAtHookSet" })();
+  if (!(Math.abs(taut.free) < 0.000001)) throw new Error("TK-418: the DEV switch starts taut, free " + taut.free);
+  const switchOff = new DevFlagsProvider({ config: { debug: { biteSlackIntoFight: false } } });
+  const switchOn = new DevFlagsProvider({ config: { debug: { biteSlackIntoFight: true } } });
+  if (switchOff.isEnabled("tautLineAtHookSet") !== true || switchOn.isEnabled("tautLineAtHookSet") !== false) {
+    throw new Error("TK-418: CONFIG.debug.biteSlackIntoFight false selects the old taut start");
+  }
+  checks.length = recorded;
+}
+
+runBiteSlackIntoFightCheck();
+
 function runFightScenario({
   name,
   equipment,
@@ -2023,10 +2066,11 @@ function createStepClock() {
 }
 
 // FightService from the production fishing composition; only casting is unused by the fight scenarios.
-function createFightService({ config, rng, fightDiagnostics = true }) {
+function createFightService({ config, rng, fightDiagnostics = true, devFlags = undefined }) {
   return composeProductionFishingServices({
     config,
     rng,
+    devFlags,
     clock: { now: 1000 },
     equipmentRules: null,
     baitRules: null,

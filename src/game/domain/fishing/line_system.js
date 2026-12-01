@@ -51,6 +51,7 @@ export class LineSystem {
   #poleNormalMeters = 0;
   #poleVirtualMeters = 0;
   #virtualReelHolding = false;
+  #initialSlackMeters = 0;
   #lastVirtualRecoveredMeters = 0;
 
   // godModeLine: CONFIG.debug.godMode.infiniteCastingLine while God mode infiniteCasting is on, else null.
@@ -111,6 +112,12 @@ export class LineSystem {
     );
   }
 
+  // TK-418: free line beyond the fish when the fight starts (the bite's slack); a reel's first update releases the
+  // fish's distance plus this, within the spool.
+  setInitialSlackMeters(meters) {
+    this.#initialSlackMeters = Math.max(0, Number(meters) || 0);
+  }
+
   updateDistance(fishPosition, rodTipPosition) {
     const distancePx = Math.hypot(
       fishPosition.x - rodTipPosition.x,
@@ -122,7 +129,7 @@ export class LineSystem {
       if (this.#hasReel) {
         this.#spoolState.setReleasedLineMeters(Math.min(
           this.#totalLengthMeters,
-          this.#distanceMeters,
+          this.#distanceMeters + this.#initialSlackMeters,
         ));
       } else if (this.#godModeLine && this.#distanceMeters > this.#poleNormalMeters) {
         // TK-364: the pole's virtual line starts where the fish is (no jump to the pole's line).

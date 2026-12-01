@@ -13,6 +13,7 @@ export class CastRodControl {
   #lineConstraint = new CastRodLineConstraint();
   #entity = null;
   #lineLengthPx = 0;
+  #slackMeters = 0;
   #screenX = null;
   #base = new Vector2();
   #edge = new Vector2();
@@ -33,6 +34,9 @@ export class CastRodControl {
   getScreenX() { return this.#screenX; }
   getFrame() { return this.#frame; }
   getLineLengthPx() { return this.#lineLengthPx; }
+  // TK-418: the free line beyond the float (ground metres) as of the last update — the slack the hook set carries into
+  // the fight.
+  getSlackMeters() { return this.#slackMeters; }
 
   // A stage/camera resize changes screen coordinates without becoming a player's rod-motion action.
   setViewportScreenX(screenX) {
@@ -44,6 +48,7 @@ export class CastRodControl {
     this.#entity = null;
     this.#screenX = null;
     this.#lineLengthPx = 0;
+    this.#slackMeters = 0;
     this.#clearFrame();
   }
 
@@ -110,6 +115,10 @@ export class CastRodControl {
         Math.hypot(this.#position.x - this.#previousRod.x, this.#position.y - this.#previousRod.y));
     }
     this.#frame.lineLengthPx = this.#lineLengthPx;
+    // Base-plane pixels are ground metres × pixelsPerMeter (WaterMetric.toBasePlane).
+    this.#slackMeters = Math.max(0, this.#lineLengthPx -
+      Math.hypot(this.#position.x - this.#previousRod.x, this.#position.y - this.#previousRod.y)) /
+      Math.max(1, Number(waterMetric.pixelsPerMeter) || 1);
     if (!this.isLateralInput(input)) return this.#frame;
     const action = input.fightActions?.lateralControl;
     const direction = Math.sign(action?.directionX ?? input.rodControlDirectionX);

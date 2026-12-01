@@ -57,6 +57,11 @@ export class BitingState extends GameState {
     this.#stepTimeElapsed = 0;
   }
 
+  // TK-418: the fight starts with the line's slack of the bite (the free line beyond the float).
+  #startFight() {
+    this.deps.commands.setState("playing", { fish: this.fish, biteSlackMeters: this.deps.castRodControl.getSlackMeters() });
+  }
+
   handleInput(input) {
     const eq = this.deps.inventory.getEquipped();
     const isSpinning = this.deps.rules.equipment.isSpinning(eq);
@@ -84,7 +89,7 @@ export class BitingState extends GameState {
       if (success) {
         input.clickPos = null;
         this.deps.float.hook();
-        this.deps.commands.setState("playing", { fish: this.fish });
+        this.#startFight();
       } else {
         input.clickPos = null;
         this.deps.float.stopBite();
@@ -114,7 +119,7 @@ export class BitingState extends GameState {
     if (castRodMovement.rodMoved && this.deps.float.isBiting() && response !== "none") {
       if (response === "hook") {
         this.deps.float.hook();
-        this.deps.commands.setState("playing", { fish: this.fish });
+        this.#startFight();
       } else {
         this.deps.float.stopBite();
         this.deps.commands.setState("waiting");
@@ -175,7 +180,7 @@ export class BitingState extends GameState {
     const stepInfo = this.deps.float.getBiteStepInfo?.();
     if (isSpinning && stepInfo && stepInfo.isGuaranteed && effectiveInput.isPulling) {
       this.deps.float.hook();
-      this.deps.commands.setState("playing", { fish: this.fish });
+      this.#startFight();
       return;
     }
 
