@@ -4,13 +4,22 @@ import { TackleStressBarVisibility } from "./tackle_stress_bar_visibility.js";
 export class FightHudFrameBuilder {
   #config;
   #canvasMetrics;
+  #bars;
   #fatigueCompleteVisibleMs = 0;
   #previousFatigueStateName = "idle";
   #previousFatigueBuildNowMs = null;
+  // Spec 190 D5: the landing bar's shown ratio and its ease-out fall after the landing ends.
+  #landingShownRatio = 0;
+  #landingFallFromRatio = 0;
+  #landingFallElapsedMs = 0;
+  #previousLandingBuildNowMs = null;
 
-  constructor({ config, canvasMetrics }) {
+  // bars: FightBarVisibility — which fight bars are drawn (production: tension and landing; DEV: its switches).
+  constructor({ config, canvasMetrics, bars }) {
+    if (typeof bars?.isVisible !== "function") throw new TypeError("FightHudFrameBuilder requires bars.isVisible");
     this.#config = config;
     this.#canvasMetrics = canvasMetrics;
+    this.#bars = bars;
   }
 
   buildInto({
@@ -26,15 +35,19 @@ export class FightHudFrameBuilder {
     target.visible = true;
     target.viewportWidth = this.#canvasMetrics.width;
     target.viewportHeight = this.#canvasMetrics.height;
-    this.#buildFishCondition(target.fishCondition, fishCondition);
-    this.#buildRodStroke(target.rodStroke, fightDebug);
-    this.#buildRodControl(target.rodControl, fightDebug);
+    const bars = this.#bars;
+    if (bars.isVisible("stamina") || bars.isVisible("exhaustion")) {
+      this.#buildFishCondition(target.fishCondition, fishCondition);
+    }
+    if (bars.isVisible("rodStroke")) this.#buildRodStroke(target.rodStroke, fightDebug);
+    if (bars.isVisible("rodControl")) this.#buildRodControl(target.rodControl, fightDebug);
     this.#buildTension(
       target.tension,
       target.tackleStress,
       tensionMeter,
       fightDebug,
     );
+    this.#buildLanding(target.landing, fightDebug, nowMs);
     this.#buildPlayerPressureFatigue(
       target.playerPressureFatigue,
       fightDebug,
@@ -53,6 +66,8 @@ export class FightHudFrameBuilder {
       Number(condition.maxEndurance ?? condition.maxPoints) || 0,
     );
     target.visible = true;
+    target.staminaVisible = this.#bars.isVisible("stamina");
+    target.exhaustionVisible = this.#bars.isVisible("exhaustion");
     target.staminaRatio = RenderMath.clamp(
       condition.currentStamina / maxStamina,
     );
@@ -106,7 +121,7 @@ export class FightHudFrameBuilder {
           ? `${tensionKg.toFixed(precision)}kg`
           : `${Math.round(tension)}%`;
     const dragLimitKg = Number(debug?.dragLimitKg);
-    target.visible = true;
+    target.visible = this.#bars.isVisible("tension");
     target.ratio = RenderMath.clamp(tension / 100);
     target.pulse = tensionMeter.getPulseIntensity(this.#config.tension);
     target.value = value;
@@ -120,6 +135,7 @@ export class FightHudFrameBuilder {
         ? dragLimitKg / maxLoadKg
         : 0;
 
+    if (!this.#bars.isVisible("tackleStress")) return;
     const stressRatio = RenderMath.clamp(tensionMeter.getStressRatio());
     const shouldShow = TackleStressBarVisibility.isVisible({
       stressRatio, tension, breakThreshold: this.#config.tension?.breakThreshold,
@@ -138,6 +154,33 @@ export class FightHudFrameBuilder {
           ? "STRESS: LEADER"
           : "STRESS: LINE";
     stressTarget.value = `${Math.round(stressRatio * 100)}%`;
+  }
+
+  // Spec 190 D4/D5/D9: the green landing bar shows in the catch zone; it fills with the landing load / the fish's full
+  // weight and, when the landing ends, falls to zero in fallSec — very fast first, a little slower at the end.
+  #buildLanding(target, debug, nowMs) {
+    const now = Number(nowMs);
+    const previous = this.#previousLandingBuildNowMs;
+    this.#previousLandingBuildNowMs = Number.isFinite(now) ? now : null;
+    const gapMs = Number.isFinite(now) && Number.isFinite(previous) ? now - previous : Infinity;
+    // A gap of more than 250 ms is a new fight (the HUD builds only while playing): no fall carried over.
+    if (!(gapMs >= 0 && gapMs <= 250)) this.#landingShownRatio = 0;
+    const frameDeltaMs = gapMs >= 0 && gapMs <= 250 ? gapMs : 0;
+    const fullKg = Number(debug?.landingFullKg) || 0;
+    if (debug?.landingActive === true) {
+      this.#landingShownRatio = fullKg > 0 ? RenderMath.clamp((Number(debug.landingLoadKg) || 0) / fullKg) : 0;
+      this.#landingFallFromRatio = this.#landingShownRatio;
+      this.#landingFallElapsedMs = 0;
+    } else if (this.#landingShownRatio > 0) {
+      const fallMs = Math.max(0, Number(this.#config.ui?.hudStyles?.bars?.landing?.fallSec) || 0) * 1000;
+      this.#landingFallElapsedMs += frameDeltaMs;
+      const t = fallMs > 0 ? Math.min(1, this.#landingFallElapsedMs / fallMs) : 1;
+      this.#landingShownRatio = this.#landingFallFromRatio * (1 - t) * (1 - t);
+    }
+    const inZone = debug?.landingInZone === true;
+    target.visible = this.#bars.isVisible("landing") && (inZone || this.#landingShownRatio > 0);
+    target.ratio = this.#landingShownRatio;
+    target.value = `${Math.round(this.#landingShownRatio * 100)}%`;
   }
 
   #buildHoldCharges(target, holdState) {

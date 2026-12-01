@@ -220,7 +220,7 @@ function checkDevelopmentInputs() {
     BrowserDebugAdapter: DebugAdapter, GameDebugFacade: Renderer, EventLifecycle: ListenerLifecycle, EventBus: Bus, FightDiagnosticsSnapshotBuilder: Renderer,
     documentTarget: document, windowTarget: window, gameLoopGuard, listenerCounter, uiSurface, developmentMount, toolbar,
     openHouse, godMode: godModeInstance, pageParams, startupMarks, assetLoadPlanStore, createAssetLoadGate: null, loadStepperSettings: {}, assetLoadGate: null,
-    DEVELOPMENT_PLAYER_START: developmentPlayerStart } });
+    DEVELOPMENT_PLAYER_START: developmentPlayerStart, FightBarVisibility: Renderer, DEV_FIGHT_BARS: ["tension"] } });
 
   runtime.context.DevFlagsProvider = Flags; // Keep the constructor spy after loading the real canvas provider.
   const ports = runtime.run("(" + source.slice(options.start, options.end) + ")");
@@ -229,6 +229,8 @@ function checkDevelopmentInputs() {
   assert.equal(ports.gameLoopGuard, gameLoopGuard, "the page loop guard reaches the composition root");
   assert.equal(ports.startupMarks, startupMarks, "DEV passes its startup marks to the composition root (spec 157)");
   assert.equal(ports.playerStart, developmentPlayerStart, "DEV passes its player start to the composition root (spec 184 D6)");
+  assert.deepEqual(ports.fightBarVisibility.options.visible, ["tension"],
+    "DEV passes its fight bars with DevTools switches to the composition root (spec 190 D9)");
   assert.equal(ports.assetLoadPlan, editedPlan, "DEV passes the owner's edited asset load plan (spec 157 D6)");
   assert.ok("createAssetLoadGate" in ports, "DEV passes the step-by-step loading gate factory (spec 167)");
   assert.equal(ports.listenerCounter, listenerCounter, "the DEV listener counter reaches the composition root");

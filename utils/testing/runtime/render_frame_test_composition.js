@@ -53,7 +53,7 @@ function checkRenderFrameComposition() {
   const castingBuilder=new c.CastingRenderFrameBuilder({projector,getWaterMetric:()=>waterMetric,config,canvasMetrics:metrics,hudStyleResolver:styles,chumSource});
   const landingBuilder=new c.LandingAreaRenderFrameBuilder({projector,getWaterMetric:()=>waterMetric,config,canvasMetrics:metrics,getRodScreenX:()=>400,getNet:()=>({isActive:true,getTriggerVirtualY:metric=>metric.shoreY-100}),landingPolicyResolver:{resolve:()=>({getLandingDistanceMeters:()=>1})}});
   const areaBuilder=new c.FightAreaRenderFrameBuilder({projector,getWaterMetric:()=>waterMetric,config,canvasMetrics:metrics,getRodScreenX:()=>400,landingAreaBuilder:landingBuilder,sectorGeometry:{resolve:()=>geometry}});
-  const hudBuilder=new c.FightHudFrameBuilder({config,canvasMetrics:metrics});
+  const hudBuilder=new c.FightHudFrameBuilder({config,canvasMetrics:metrics,bars:{isVisible:()=>true}});
   // Rod without an animated skin (spec 099): the controller's rectangle anchor, tip at base - 200 px.
   const rodAnchor={mode:'rectangle',baseX:0,baseY:0,tipX:0,tipY:0,scale:1,destX:0,destY:0,image:null,region:null,bounds:null};
   const rodAnimation={setSkin(){},advance(context){rodAnchor.baseX=rodAnchor.tipX=context.baseX;rodAnchor.baseY=context.baseY;rodAnchor.tipY=context.baseY-200;return rodAnchor;}};

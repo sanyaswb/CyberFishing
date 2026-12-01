@@ -1,5 +1,6 @@
 import { GameRenderComposition } from "./game_render_composition.js";
 import { HUD_LABELS } from "../../game/presentation/hud/hud_labels.js";
+import { FightBarVisibility, PRODUCTION_FIGHT_BARS } from "../../game/presentation/hud/fight_bar_visibility.js";
 import { ITEM_PROGRESSION_LABELS } from "../../game/presentation/inventory/item_progression_labels.js";
 import { FISHING_MESSAGES } from "../../game/presentation/fishing/fishing_messages.js";
 import { FloatWaveRocking } from "../../game/presentation/fishing/float_wave_rocking.js";
@@ -257,6 +258,7 @@ export class GameCompositionRoot {
   #frameProbe;
   #startupMarks;
   #sceneMode;
+  #fightBars;
   #storageCache;
   #rendering;
   #uiSurface;
@@ -306,6 +308,8 @@ export class GameCompositionRoot {
       // DEV (TK-098): ({ config }) -> the radio effects' tuning port shown in the radio's editor; absent in production.
       createRadioEffectTuning = null,
       sceneMode = null,
+      // DEV (spec 190 D9): the fight HUD bars with DevTools switches; production draws PRODUCTION_FIGHT_BARS.
+      fightBarVisibility = null,
       uiSurface = null,
       toolbarMountNode = null,
       tackleMountNode = toolbarMountNode,
@@ -413,6 +417,7 @@ export class GameCompositionRoot {
     this.#startupMarks = startupMarks;
     // WebGL scene mode for this page load (spec 104 D1): DEV's ?scene= value; production reads CONFIG.canvas.scene.
     this.#sceneMode = sceneMode;
+    this.#fightBars = fightBarVisibility ?? new FightBarVisibility({ visible: PRODUCTION_FIGHT_BARS });
     this.#rendering = new GameRenderComposition({
       readRenderDiagnostics: () => this.#readRenderDiagnostics(),
       createOptionalDiagnostic: (factory, name, args, methods) =>
@@ -975,7 +980,7 @@ export class GameCompositionRoot {
         gameTimeClock,
         rodAnimation: rodAnimation.controller,
         boatAnimation: boatAnimation.controller,
-        scene: { layer: sceneLayer, router: sceneRouter, floatRocking },
+        scene: { layer: sceneLayer, router: sceneRouter, floatRocking, fightBars: this.#fightBars },
       });
       worldSystems = systems;
       this.#weatherStatus = new WeatherStatusReader({
@@ -2493,6 +2498,7 @@ export class GameCompositionRoot {
         clock,
         contracts,
         fightService,
+        fightBars: this.#fightBars,
         devFlags,
       });
       const { renderCoordinator } = this.#rendering.composeCoordinator({

@@ -24,6 +24,8 @@ import { FixedCatchFishFactory } from "../../dev/fishing/fixed_catch_fish_factor
 import { FixedCatchHook } from "../../dev/fishing/fixed_catch_hook.js";
 import { Game } from "../production/game.js";
 import { GameCompositionRoot } from "../production/game_composition_root.js";
+import { DEV_FIGHT_BARS } from "../../dev/data/development_fight_bars.js";
+import { FightBarVisibility } from "../../game/presentation/hud/fight_bar_visibility.js";
 import { GameDebugFacade } from "../../dev/runtime/game_debug_facade.js";
 import { ActiveGameLoopGuard } from "../../platform/browser/runtime/active_game_loop_guard.js";
 import { GameVersionBadge } from "../production/game_version_badge.js";
@@ -369,6 +371,8 @@ async function startGame() {
       createRadioEffectTuning: ({ config }) =>
         new RadioEffectTuning({ config, configRuntime }),
       sceneMode: pageParams.get("scene"),
+      // Spec 190 D9: DEV starts with stamina, exhaustion, tension and landing; DevTools «СЦЕНА» → «Шкали бою».
+      fightBarVisibility: new FightBarVisibility({ visible: DEV_FIGHT_BARS }),
       createInventorySplitSource: ({ documentTarget: target, listeners }) =>
         new DevInventorySplitSource({
           config: CONFIG,

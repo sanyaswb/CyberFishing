@@ -3,6 +3,61 @@
 const assert = require("node:assert/strict");
 const { SourceRuntime } = require("../../testing/core/source_runtime");
 
+// TK-416 (spec 190 D4/D5/D9): the fight HUD model draws only the bars FightBarVisibility allows (production: tension
+// and landing); the landing bar shows in the catch zone, fills with load / full weight and falls ease-out in fallSec.
+function checkFightHudBars() {
+  const runtime = new SourceRuntime();
+  runtime.load("src/engine/rendering/render_math.js");
+  runtime.load("src/game/presentation/hud/tackle_stress_bar_visibility.js");
+  runtime.load("src/game/presentation/hud/fight_bar_visibility.js",
+    { expose: ["FightBarVisibility", "PRODUCTION_FIGHT_BARS"] });
+  runtime.load("src/game/presentation/hud/fight_hud_frame_builder.js", { expose: ["FightHudFrameBuilder"] });
+  const c = runtime.context;
+  const bars = new c.FightBarVisibility({ visible: c.PRODUCTION_FIGHT_BARS });
+  const config = { tension: { breakThreshold: 100 }, ui: { hudStyles: { bars: { landing: { fallSec: 0.35 } } } } };
+  const builder = new c.FightHudFrameBuilder({ config, canvasMetrics: { width: 800, height: 600 }, bars });
+  const tensionMeter = {
+    getTension: () => 50, getTensionKg: () => 0.5, getEffectiveMaxTackleLoadKg: () => 1, getPulseIntensity: () => 1,
+    getStressRatio: () => 0.4, getBreakTargetReason: () => "line", getBreakReason: () => null,
+  };
+  const fishCondition = { maxStamina: 10, maxEndurance: 10, currentStamina: 5, currentExhaustion: 2, phase: "stamina" };
+  const target = { fishCondition: {}, rodStroke: {}, rodControl: {}, tension: {}, tackleStress: {}, landing: {},
+    playerPressureFatigue: {}, holdCharges: {} };
+  let nowMs = 1000;
+  const build = (debug, stepMs = 1000 / 60) => {
+    for (const key of Object.keys(target)) if (typeof target[key] === "object" && target[key]) target[key].visible = false;
+    nowMs += stepMs;
+    builder.buildInto({ target, tensionMeter, fishCondition, fightDebug: debug, holdState: null, nowMs });
+    return target;
+  };
+  const zone = { landingInZone: true, landingActive: false, landingLoadKg: 0, landingFullKg: 0.8 };
+  const out = build({ landingInZone: false });
+  assert.equal(out.tension.visible, true, "production draws the tension bar");
+  for (const id of ["fishCondition", "rodStroke", "rodControl", "tackleStress", "landing"]) {
+    assert.equal(out[id].visible, false, `production does not draw ${id} (outside the catch zone for landing)`);
+  }
+  assert.equal(build(zone).landing.visible, true, "the landing bar shows in the catch zone");
+  assert.equal(target.landing.ratio, 0);
+  build({ ...zone, landingActive: true, landingLoadKg: 0.4 });
+  assert.equal(target.landing.ratio, 0.5, "the landing bar = landing load / the fish's full weight");
+  assert.equal(target.landing.value, "50%");
+  build(zone, 175);
+  assert.ok(Math.abs(target.landing.ratio - 0.125) < 1e-9, "half the fall leaves a quarter (ease-out): " + target.landing.ratio);
+  build(zone, 175);
+  assert.equal(target.landing.ratio, 0, "the bar is empty after fallSec");
+  build({ ...zone, landingActive: true, landingLoadKg: 0.8 });
+  build({ landingInZone: false }, 1000);
+  assert.equal(target.landing.visible, false, "a new fight (a gap over 250 ms) carries no fall");
+  bars.setVisible("stamina", true);
+  bars.setVisible("landing", false);
+  build({ ...zone, landingActive: true, landingLoadKg: 0.4 });
+  assert.equal(target.fishCondition.visible, true);
+  assert.equal(target.fishCondition.staminaVisible, true);
+  assert.equal(target.fishCondition.exhaustionVisible, false, "each condition bar has its own switch");
+  assert.equal(target.landing.visible, false, "a switched-off landing bar is not drawn");
+  assert.throws(() => bars.setVisible("unknown", true), /no bar unknown/);
+}
+
 // Actual Canvas renderers and composites over reused visible/hidden models and deterministic draw commands.
 function checkCanvasScenes() {
   const runtime = new SourceRuntime();
@@ -352,6 +407,8 @@ function checkCanvasScenes() {
       staminaValue: "7/10",
       exhaustionRatio: 0.2,
       exhaustionValue: "2/10",
+      staminaVisible: true,
+      exhaustionVisible: true,
     },
     rodStroke: { visible: true, ratio: 0.5, value: "5" },
     rodControl: { visible: true, ratio: 0.5, value: "5", active: true },
@@ -364,6 +421,7 @@ function checkCanvasScenes() {
       dragMarkerRatio: 0.6,
     },
     tackleStress: { visible: true, ratio: 0.3, label: "Stress", value: "30%" },
+    landing: { visible: true, ratio: 0.4, value: "40%" },
     holdCharges: {
       visible: true,
       max: 3,
@@ -2783,6 +2841,7 @@ async function main() {
   );
   assert.equal(calls.at(-1)[0], images[1]);
   checkCanvasScenes();
+  checkFightHudBars();
   checkRenderStorage();
   checkVersionBadge();
   checkBrowserWidgets();

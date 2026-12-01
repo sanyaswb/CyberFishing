@@ -810,6 +810,21 @@ export const CONFIG = {
           labelPrefix: "STRESS",
         },
 
+        // Spec 190 D9: the landing bar (shown in the catch zone; 100 % = landed), green instead of the tension's
+        // blue → red; under the tension bar by yOffset. fallSec: its ease-out fall to zero after the landing ends.
+        landing: {
+          height: 14,
+          yOffset: 64,
+          backgroundColor: "#0c2416",
+          borderColor: "#2f8f57",
+          fillColor: "#3ddc84",
+          labelColor: "#3ddc84",
+          valueColor: "#d7ffe6",
+          labelFont: "bold 12px monospace",
+          valueFont: "bold 11px monospace",
+          fallSec: 0.35,
+        },
+
         fishCondition: {
           width: 220,
           height: 10,

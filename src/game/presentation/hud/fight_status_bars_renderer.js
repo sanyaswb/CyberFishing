@@ -54,7 +54,27 @@ export class FightStatusBarsRenderer {
     const layout = this.#resolveFightLayout(model.viewportWidth);
     this.#drawRodControl(model.rodControl, layout);
     this.#drawRodStroke(model.rodStroke, layout);
-    this.#drawTension(model.tension, model.tackleStress, layout);
+    this.#drawTension(model.tension, layout);
+    this.#drawStress(model.tackleStress, layout);
+    this.#drawLanding(model.landing, layout);
+  }
+
+  // Spec 190 D9: the green landing bar under the tension bar; 100 % = the fish is landed.
+  #drawLanding(model, layout) {
+    if (!model.visible) return;
+    const style = this.#styles.resolveBarStyle("landing");
+    const options = this.#framedOptions;
+    options.x = layout.x;
+    options.y = layout.tensionY + (style.yOffset ?? 64);
+    options.width = layout.width;
+    options.height = style.height || 14;
+    options.ratio = model.ratio;
+    options.style = style;
+    options.fillColor = style.fillColor || "#3ddc84";
+    options.topLabel = "ВИЛОВ";
+    options.rightValue = model.value;
+    options.marker = null;
+    this.#bars.drawFramedRatioBar(options);
   }
 
   #drawFishCondition(model, viewportWidth) {
@@ -66,7 +86,7 @@ export class FightStatusBarsRenderer {
     const x = RenderMath.resolveX(layout.x, width, viewportWidth);
     const y = layout.y || 40;
     const gap = baseStyle.gap || 22;
-    this.#drawConditionBar(
+    if (model.staminaVisible) this.#drawConditionBar(
       x,
       y,
       width,
@@ -77,7 +97,7 @@ export class FightStatusBarsRenderer {
       model.staminaValue,
       model.phase === "stamina",
     );
-    this.#drawConditionBar(
+    if (model.exhaustionVisible) this.#drawConditionBar(
       x,
       y + gap,
       width,
@@ -207,7 +227,7 @@ export class FightStatusBarsRenderer {
     surface.restore();
   }
 
-  #drawTension(model, stress, layout) {
+  #drawTension(model, layout) {
     if (!model.visible) return;
     const style = this.#styles.resolveBarStyle("tension");
     const fillColor = threeBandGradientColor(model.ratio * 100, style.gradient);
@@ -235,7 +255,6 @@ export class FightStatusBarsRenderer {
     options.rightValue = model.value;
     options.marker = marker;
     this.#bars.drawFramedRatioBar(options);
-    this.#drawStress(stress, layout);
   }
 
   #drawStress(model, layout) {

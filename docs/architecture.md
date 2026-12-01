@@ -32,7 +32,10 @@ Gameplay reads GodMode and debug switches only through the injected DEV flag por
 `dev/runtime/DevFlagsProvider` over `GameplayOverrideReader` and switches GodMode on for balance testing. Fixed Catch exists only in DEV: Development startup composes `FixedCatchHook` as
 the optional hooked-fish override of the waiting state, and production composes none. The full fight diagnostics
 snapshot is likewise composed only for DEV (`createFightDiagnosticsBuilder` → `dev/fishing/FightDiagnosticsSnapshotBuilder`);
-gameplay, HUD and render read the fight frame.
+gameplay, HUD and render read the fight frame. Which fight HUD bars are drawn is `presentation/hud/FightBarVisibility`
+(spec 190 D9): production composes `PRODUCTION_FIGHT_BARS` (tension and landing), Development startup passes its own
+(`dev/data/DEV_FIGHT_BARS`) as `fightBarVisibility`, switched in DevTools «СЦЕНА» → «Шкали бою»; only the drawing
+reads it.
 
 Water distances come from one `WaterMetric` per location: `LocationWaterMetricSource` is the only query (GameWorld,
 chum, perspective, render and DEV receive it), and `LocationWaterMetricResolver` builds the metric from the castable

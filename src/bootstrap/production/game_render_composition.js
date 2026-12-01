@@ -227,7 +227,9 @@ export class GameRenderComposition {
   }
 
   // Render frame builders for world, casting, fight areas, HUD, fishing and outcome.
-  composeFrameBuilders({ runtime, config, canvasMetrics, appPorts, clock, contracts, fightService, devFlags = null }) {
+  // fightBars: FightBarVisibility of the fight HUD (spec 190 D9).
+  composeFrameBuilders({ runtime, config, canvasMetrics, appPorts, clock, contracts, fightService, fightBars,
+    devFlags = null }) {
     const worldBuilder = new WorldRenderFrameBuilder({
       map: runtime.map,
       isAssetReady: (assetId) => runtime.rendering.imageAssets.isReady(assetId),
@@ -318,6 +320,7 @@ export class GameRenderComposition {
     const hudBuilder = new FightHudFrameBuilder({
       config,
       canvasMetrics,
+      bars: fightBars,
     });
     const fishingBuilder = new FishingRenderFrameBuilder({
       inventory: runtime.inventory,

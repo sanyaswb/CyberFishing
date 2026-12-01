@@ -1,3 +1,5 @@
+import { FIGHT_BAR_IDS } from "../../game/presentation/hud/fight_bar_visibility.js";
+
 // DevTools "СЦЕНА WebGL" (spec 104 D5): the scene layer's state, resolution and texture memory (spec 105), the
 // water's state and live settings (spec 106), the router's decision per world kind, the runtime switch between the
 // WebGL scene and the 2D canvas (no reload; the startup mode comes from CONFIG.canvas.scene or dev.html?scene=), and a
@@ -13,6 +15,16 @@ const STATE_LABELS = Object.freeze({
   disposed: "закрито",
 });
 
+const FIGHT_BAR_LABELS = Object.freeze({
+  stamina: "Стаміна риби",
+  exhaustion: "Виснаження риби",
+  rodControl: "Контроль вудки",
+  rodStroke: "Хід вудки",
+  tension: "Натяг",
+  tackleStress: "Стрес снасті",
+  landing: "Вилов",
+});
+
 const ROCKING_STATES = Object.freeze({
   off: "вимкнено",
   still: "сила 0",
@@ -24,6 +36,7 @@ export class SceneLayerDevSection {
   #layer;
   #router;
   #floatRocking;
+  #fightBars;
   #createSection;
   #renderWeather;
   #content = null;
@@ -41,6 +54,7 @@ export class SceneLayerDevSection {
     this.#layer = scene.layer;
     this.#router = scene.router;
     this.#floatRocking = scene.floatRocking ?? null;
+    this.#fightBars = scene.fightBars ?? null;
     this.#createSection = createSection;
     this.#renderWeather = renderWeather;
   }
@@ -136,6 +150,7 @@ export class SceneLayerDevSection {
         ["SCENE_LAYER", "routing", kind],
       );
     }
+    this.#drawFightBars(content);
     // Spec 180 D4: the weather (with the water) above; the WebGL context and «Оновити» at the very bottom, under every
     // section. TK-333: DevToolsUI puts a section's rows before its nested sections, so these rows go into a section slot
     // made after the weather (a slot stands among the sections, in the order it was made).
@@ -152,5 +167,20 @@ export class SceneLayerDevSection {
       });
     }
     this.#ui.createButtonRow("Оновити", bottom, () => this.#fill(), false, "", null, { icon: "refresh" });
+  }
+
+  // Spec 190 D9: each fight HUD bar on or off — only its drawing; the fight's physics does not read it.
+  #drawFightBars(content) {
+    if (!this.#fightBars) return;
+    const section = this.#createSection("Шкали бою", content, ["SCENE_LAYER", "fightBars"]);
+    for (const id of FIGHT_BAR_IDS) {
+      this.#ui.createSwitcherRow(
+        FIGHT_BAR_LABELS[id],
+        this.#fightBars.isVisible(id),
+        section,
+        (enabled) => this.#fightBars.setVisible(id, enabled),
+        ["SCENE_LAYER", "fightBars", id],
+      );
+    }
   }
 }
