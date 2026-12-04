@@ -92,7 +92,6 @@ import { CurrentLocation } from "../../game/application/world/current_location.j
 import { EquipmentService } from "../../game/application/inventory/equipment_service.js";
 import { FightAreaStyleResolver } from "../../game/presentation/styles/fight_area_style_resolver.js";
 import { FightInputActionComposer } from "../../game/application/input/fight_input_action_composer.js";
-import { FightPhysicsConfigAdapter } from "../../game/config/physics/fight_physics_config_adapter.js";
 import { FishAnomalyVariantResolver } from "../../game/domain/fish/fish_anomaly_variant_resolver.js";
 import { FishRarityResolver } from "../../game/domain/fish/fish_rarity_resolver.js";
 import { FishVisualVariantResolver } from "../../game/presentation/fish/fish_visual_variant_resolver.js";
@@ -1584,12 +1583,14 @@ export class GameCompositionRoot {
     effectiveItemStatsResolver,
     itemStatOverridePolicy,
   }) {
-    const physicsConfig =
-      this.#config.fightPhysicsConfig ||
-      new FightPhysicsConfigAdapter(this.#config);
+    // TK-421: the one adapter of the config composition (cached by the override revision); no uncached second one.
+    const physicsConfig = this.#config.fightPhysicsConfig;
+    if (typeof physicsConfig?.getLineConfig !== "function") {
+      throw new TypeError("GameCompositionRoot requires config.fightPhysicsConfig (createProductionConfigContext)");
+    }
     const castDistanceCalculator = new CastDistanceCalculator(this.#config);
     const lineRules = new LineCompatibilityRules(
-      physicsConfig?.getLineConfig?.() || {},
+      physicsConfig.getLineConfig() || {},
       { messages: INVENTORY_RULE_MESSAGES },
     );
     const runtimeConfigProvider = new InventoryRuntimeConfigProvider(

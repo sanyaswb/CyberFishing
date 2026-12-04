@@ -1,5 +1,9 @@
 const assert = require('node:assert/strict');
 const { SourceRuntime } = require('../core/source_runtime');
+const { AllocationMeter } = require('../core/allocation_meter');
+
+// TK-421: bytes the game's render builders allocate per fight frame (see the measurement below).
+const RENDER_FRAME_ALLOCATION_BUDGET_BYTES = 1960;
 
 // Real render builders/coordinator with deterministic state, projection, clock and external ports.
 function checkRenderFrameComposition() {
@@ -84,13 +88,28 @@ function checkRenderFrameComposition() {
   assert.throws(()=>new c.GameRenderCoordinator({stateMachine:machine,frameBuffer:new c.RenderFrameBuffer(),frameBuilder:builder,pipeline,sceneRouter,probe}),/requires sceneLayer/);
   assert.throws(()=>new c.GameRenderCoordinator({stateMachine:machine,frameBuffer:new c.RenderFrameBuffer(),frameBuilder:builder,pipeline,sceneLayer,probe}),/requires sceneRouter/);
   assert.throws(()=>new c.GameRenderCoordinator({stateMachine:machine,frameBuffer:new c.RenderFrameBuffer(),frameBuilder:builder,pipeline,sceneLayer,sceneRouter}),/requires a frame probe/);
-  const buffer=new c.RenderFrameBuffer(),coordinator=new c.GameRenderCoordinator({stateMachine:machine,frameBuffer:buffer,frameBuilder:builder,pipeline,sceneLayer,sceneRouter,probe,getBounds:()=>bounds,getInvalidCastMarker:()=>({x:250,y:300,timeLeft:1}),isDebugEnabled:()=>true,invalidateStyles:()=>invalidations++,beginFrame:()=>{frameStarts++;}});
+  let debugEnabled=true;
+  const buffer=new c.RenderFrameBuffer(),coordinator=new c.GameRenderCoordinator({stateMachine:machine,frameBuffer:buffer,frameBuilder:builder,pipeline,sceneLayer,sceneRouter,probe,getBounds:()=>bounds,getInvalidCastMarker:()=>({x:250,y:300,timeLeft:1}),isDebugEnabled:()=>debugEnabled,invalidateStyles:()=>invalidations++,beginFrame:()=>{frameStarts++;}});
   let record=null,restoreProgress=null,contextFrame=null;
   for(let index=1;index<=120;index++) {
     clock.now=clock.realNow=index*16;order.length=0;const frame=coordinator.render(0.016);assert.equal(frame,buffer.current);assert.equal(frame.dt,0.016);assert.equal(frame.viewport.width,800);assert.equal(frame.world.chumZones.count,1);assert.equal(frame.world.boats.count,1);assert.equal(frame.world.waypoints.count,2);assert.equal(frame.world.sensorRays.count,1);
     assert.equal(frame.fishing.float.kind,'float');assert(lineEnd.x===frame.fishing.float.x&&lineEnd.y===frame.fishing.float.y,'the line ends at the rocked float point');assert.equal(frame.fishing.fightAreas.netZone.visible,true);assert.equal(frame.fishing.fightAreas.sectorPoints.count,66);assert.equal(frame.fishing.fightAreas.lineRadiusPoints.count,65);assert.equal(frame.hud.fishCondition.staminaRatio,0.7);assert.equal(frame.hud.holdCharges.restoreProgress[0],0.5);
     assert(frame.outcome.visible&&frame.outcome.mode==='victory'&&!('victory' in frame.outcome),'a victory is the DOM window: the frame holds only its mode (spec 161)');assert.deepEqual(order,['world','casting','fishing','hud','outcome']);
     if(record){assert.equal(frame.world.boats.getAt(0),record);assert.equal(frame.hud.holdCharges.restoreProgress,restoreProgress);assert.equal(frame,contextFrame);}else{record=frame.world.boats.getAt(0);restoreProgress=frame.hud.holdCharges.restoreProgress;contextFrame=frame;}
+  }
+  {
+    // TK-421: what building one fight frame allocates in the game's code (src/; the fixtures here allocate on their
+    // own), as a player sees it — no DEV debug layers, sector or line radius. Budget = measured 2026-12-04 (1890–1920 B)
+    // + ~2 % (runs differ by ±15 B), so one new record per frame (~100 B) fails; lowered as the builders are cleaned up.
+    const locations=config.locations,shown=[locations.showPoleFightSector,locations.showFightLineRadius,locations.debugVisuals];
+    debugEnabled=false;locations.showPoleFightSector=locations.showFightLineRadius=locations.debugVisuals=false;
+    const meter=new AllocationMeter();
+    const result=meter.measure({steps:2000,samplingInterval:128,step:(index)=>{clock.now=clock.realNow=(121+index)*16;order.length=0;coordinator.render(0.016);}});
+    meter.disconnect();
+    debugEnabled=true;[locations.showPoleFightSector,locations.showFightLineRadius,locations.debugVisuals]=shown;
+    const budget=RENDER_FRAME_ALLOCATION_BUDGET_BYTES;
+    assert(result.sourceBytesPerStep<=budget,'TK-421: a fight render frame allocates '+Math.round(result.sourceBytesPerStep)+' B in src/, budget '+budget+' B; the largest: '+
+      result.sites.filter(site=>site.site.includes(' src/')).slice(0,8).map(site=>site.site+' '+Math.round(site.bytesPerStep)+' B').join('; '));
   }
   for(const next of ['waiting','biting']){state=next;clock.now+=16;clock.realNow=clock.now;const frame=coordinator.render(0.016);assert.equal(frame.hud.visible,false);assert.equal(frame.fishing.visible,true);}
   config.physics.castRodControl={enabled:true,lineTension:{enabled:true}};

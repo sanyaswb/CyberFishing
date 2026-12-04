@@ -2,9 +2,15 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
-## v0.52.99 - Review before the push: the hook escape builds no object per frame (TK-420.1)
+## v0.52.100 - Checks: allocation budgets for the fight (TK-421)
 
-- The hook escape reads only its check interval every fight frame and its full settings once per roll, so a fight allocates nothing new for it each frame. The game plays exactly as before.
+- The checks now measure how much memory a fight step and a fight frame of the HUD allocate and fail when new per-frame objects appear, naming where they are made. Today a fight step allocates about 130 KB (to be reduced later), a fight HUD frame about 1.9 KB.
+- The checks use the same cached fight settings as the game, and the game no longer has a second, uncached copy of them. The game plays exactly as before.
+- Correction to v0.52.99: the hook escape did not build a new object every frame in the game — the settings were already reused; only the checks built them anew.
+
+## v0.52.99 - Review before the push: the hook escape reads its settings once per roll (TK-420.1)
+
+- The hook escape reads only its check interval every fight frame and its full settings once per roll. The game plays exactly as before. (Corrected in v0.52.100: the game already reused those settings between frames; only the checks built them anew.)
 
 ## v0.52.98 - Fight: the fish can come off the hook (spec 191, TK-420)
 
@@ -43,8 +49,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.91 - Fight: the tackle no longer breaks once nothing pulls it (TK-413)
 
 - After an overload the tackle's stress fades without failure chances: the line, rod or hook can break only while the load is above their limit.
-
-## v0.52.90 - Fight: a slack line does not pull, the drag slips by the fish's pull (TK-410, TK-411)
-
-- A fish that swims toward the rod faster than the reel winds leaves the line slack: while the rod is not held, a slack line carries no tension and puts no stress on the tackle, and the reel winds the slack in. Holding the rod keeps the line taut as before.
-- The drag gives line when the fish pulls harder than the drag is set, also while the rod is held; before, a held drag stopped a fish pulling up to twice its setting.

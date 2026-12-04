@@ -1,6 +1,7 @@
 const { composeTestConfig } = require("../../testing/runtime/config_test_composition");
 const path = require("node:path");
 const { OutputBaseline } = require("../../testing/core/output_baseline");
+const { AllocationMeter } = require("../../testing/core/allocation_meter");
 const vm = require("node:vm");
 const {
   NativeEsmTestLoader,
@@ -191,6 +192,7 @@ const context = vm.createContext({
   Date,
   window: { innerWidth: 1280, innerHeight: 720 },
   GameplayOverrideReader: require("../../../src/dev/runtime/gameplay_override_reader.js").GameplayOverrideReader,
+  AllocationMeter,
 });
 
 const moduleLoader = new NativeEsmTestLoader({
@@ -249,7 +251,9 @@ function createConfig() {
     noFishStaminaLoss: false,
     noEquipmentLoss: false,
   };
-  config.fightPhysicsConfig = new FightPhysicsConfigAdapter(config);
+  // TK-421: cached as in the game (the production adapter caches by the override revision; a scenario's config is
+  // set up before the fight reads it and does not change during it).
+  config.fightPhysicsConfig = new FightPhysicsConfigAdapter(config, { revision: () => 0 });
   return config;
 }
 
@@ -1926,6 +1930,81 @@ function runHookEscapeCheck() {
 }
 
 runHookEscapeCheck();
+
+// TK-421: how much a fight step allocates — V8's sampling heap profiler (utils/testing/core/allocation_meter.js) on
+// the production fight composition (no DEV snapshot; the config adapter cached as in the game). The budgets are the
+// measured state of 2026-12-04 + 5 % (runs differ by 1–2 %): a step of the game's code allocates ~130 KB today
+// (frozen records, arrays, filter / sort in the fight stages), so the check stops the growth now and is lowered as the
+// fight is cleaned up.
+// On failure it names the allocating functions. Silent (throws) so the reported check list stays the reference.
+const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 137000, pull: 147000, landing: 140000 };
+
+function runFightAllocationCheck() {
+  const recorded = checks.length;
+  const meter = new AllocationMeter();
+  const scenario = ({ fishKg, distanceMeters, active, tackleKg }) => {
+    const config = createConfig();
+    const equipment = createTestBuild({ rodMaxLoadKg: tackleKg, reelMaxLoadKg: tackleKg, lineMaxLoadKg: tackleKg,
+      hookMaxLoadKg: tackleKg, dragMaxKg: tackleKg });
+    const fishData = active
+      ? createFish({ weightKg: fishKg, basePower: 0.5, baseSpeed: 0.6, forceMultiplier: 0.6, speedMultiplier: 0.6 })
+      : createFish({ weightKg: fishKg, basePower: 0.5, baseSpeed: 0, forceMultiplier: 0, speedMultiplier: 0 });
+    const cast = createCast({ config, equipment, distanceMeters });
+    return { config, equipment, fishData, cast };
+  };
+  const run = ({ name, fishKg, distanceMeters, pull, active = true, tackleKg = 20, diagnostics = false, steps = 0 }) => {
+    const { config, equipment, fishData, cast } = scenario({ fishKg, distanceMeters, active, tackleKg });
+    const fight = createFightService({ config, rng: createRng(), fightDiagnostics: diagnostics,
+      hookEscapeRng: { next: () => 0.99 } });
+    fight.startFight(fishData, equipment);
+    // One input and one context for every step: the check's own loop allocates nothing per step.
+    const input = { isPulling: false, retrieve: false, pointerDown: false, dragIncrease: true,
+      pullDirection: { x: 0, y: 1 } };
+    const getRodVirtualPos = () => cast.rodVirtualPos;
+    const context = { floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric, input, env: {},
+      net: null, fishData, getRodVirtualPos, checkWater: () => true };
+    let ended = null;
+    let landingSteps = 0;
+    const step = (frame) => {
+      input.isPulling = pull(frame);
+      const outcome = fight.updateFight(1000 / 30, context);
+      if (outcome.transition && ended === null) ended = outcome.transition.name + " " + outcome.transition.data?.reason;
+      if (diagnostics && fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds,
+        rodPos: cast.rodVirtualPos, screenOffset: 0, equipment }).landingActive === true) landingSteps += 1;
+    };
+    if (diagnostics) {
+      for (let frame = 0; frame < steps; frame++) step(frame);
+      return { ended, landingSteps };
+    }
+    const result = meter.measure({ steps: 1000, samplingInterval: 2048, step });
+    if (ended !== null) throw new Error("TK-421: the " + name + " fight runs through the measurement, ended " + ended);
+    const budget = FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP[name];
+    if (!(result.sourceBytesPerStep <= budget)) {
+      throw new Error("TK-421: a " + name + " fight step allocates " + Math.round(result.sourceBytesPerStep) +
+        " B, budget " + budget + " B; the largest: " + result.sites.slice(0, 8)
+        .map((site) => site.site + " " + Math.round(site.bytesPerStep) + " B").join("; "));
+    }
+    return result;
+  };
+  const scenarios = [
+    { name: "idle", fishKg: 1, distanceMeters: 12, pull: () => false },
+    { name: "pull", fishKg: 14, distanceMeters: 20, pull: (frame) => frame % 70 < 50 },
+    // Landing: a still 0.8 kg fish in the catch zone on a 1 kg tackle (lands after 3 s × 0.8 / 1 = 2.4 s), lifted for
+    // 2 s and let go, again and again — it never lands.
+    { name: "landing", fishKg: 0.8, distanceMeters: 0.8, active: false, tackleKg: 1, pull: (frame) => frame % 70 < 60 },
+  ];
+  // The landing scenario does land: the same fight with the DEV snapshot shows the landing mode most of the time.
+  const landing = run({ ...scenarios[2], diagnostics: true, steps: 700 });
+  if (landing.ended !== null || !(landing.landingSteps > 400)) {
+    throw new Error("TK-421: the landing scenario lands (" + landing.landingSteps + " of 700 steps, ended " +
+      landing.ended + ")");
+  }
+  for (const options of scenarios) run(options);
+  meter.disconnect();
+  checks.length = recorded;
+}
+
+runFightAllocationCheck();
 
 function runFightScenario({
   name,

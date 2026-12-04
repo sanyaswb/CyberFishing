@@ -58,7 +58,11 @@ Performance:
 - unchanged dimensions/readings must cause zero CSS layout writes, Canvas bitmap resets and subscriber updates;
 - size-observer feedback must settle: do not observe content whose size the viewport adapter itself sets; write flow footprints only when changed;
 - dispose scheduled frames, observers, media-query listeners and UI subscriptions with their owner; repeated panel openings must not multiply work;
-- no unnecessary allocations in hot loops;
+- no unnecessary allocations in hot loops: a call made every frame returns an existing record (written in place) or a
+  number, never a new object, array, string or closure; read one value instead of building a record when only one is
+  needed. The fight step and the fight render frame have measured allocation budgets (TK-421, incidents R34:
+  `utils/testing/core/allocation_meter.js` in `game-cycle` and `render_frame_test_composition`); a new hot loop joins
+  that measurement, and a budget is lowered, never raised, unless the owner approves;
 - no repeated DOM queries per frame;
 - load assets through the asset load plan (see "Loading and startup optimization" below), not through ad hoc preloads;
 - encode every new or replaced sound with `utils/convert-audio.js` before integration: AAC `.m4a`, mono, 32 kbit/s,

@@ -100,7 +100,10 @@ Before the push steps, the agent asks the owner whether to run the review, and g
 ### 3.4 Performance (deoptimisation)
 
 - Hot loops (per frame): no allocation (`{}`, arrays, closures, `for…of` over a Map every frame), reused records, work
-  only on change, a scene frame only when something moves.
+  only on change, a scene frame only when something moves. The allocation budgets (incidents R34) catch most of it;
+  before reporting «a new object every frame», check whether the called method already caches (the config adapter
+  caches by revision) and confirm it with `AllocationMeter` on the production composition (TK-420.1 was a false
+  finding of this kind).
 - Nothing is computed for what is not visible: particles start only in the visible part, density is the visible share
   of the whole location (TK-355), filters and masks are clipped to the screen.
 - Count full-screen layers, stencil masks, draw calls and new textures; record new ones in `rendering.md` and ask the

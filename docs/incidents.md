@@ -46,9 +46,29 @@ rule as something the next change can follow.
 | R29 | A module that takes a narrowed port is checked with that port, built by the same function production uses — never with the whole object behind it. A new call in the module then fails its check when the port lacks it. One DevTools section that throws never empties the panel: each module draws in isolation and shows its error in its page, and so does each section drawn on first need (TK-388: `DevToolsUI.showDrawError` in the section; a search or a link goes on with the others) and each DEV overlay module (TK-391: its window shows the error, the console gets each cause once, the other windows update). | I-29 |
 | R31 | A DOM part that is moved elsewhere and back, or that other parts join later, is found by reference (a map from its owner kept when it is made), never by its place among the owner's children; a node moved back goes to its own place. A check moves it there and back and then uses it again. | I-31 |
 | R32 | A block that holds only overrides (a location's `look`) is validated by what it may hold, never against the code's (empty) block; a check validates a file that carries such an override. | I-33 |
+| R34 | A hot loop is held by a measured allocation budget, not by review alone: the fight step (`game-cycle`) and the fight render frame (`render_frame_test_composition`) are measured by V8's sampling heap profiler (`utils/testing/core/allocation_meter.js`) and fail above their budget, naming the allocating functions. Before calling something «a new object every frame», check whether the called method already caches (the config adapter caches by revision) — and measure the production composition, not a check's uncached one. A new hot loop joins the measurement. | I-36 |
 | R33 | A fight state with its own parameter (a slack line, `slackTensionKg`) has a producer that a check drives: a calculator whose flags are all passed as constants, or a config key nobody reads, is a missing mechanic, not a default. A force that passes through a part (the line through the drag) is limited by that part alone — never by its difference with another force already capped by it. | I-34 |
 
 <a id="i-25"></a>
+
+## I-36 · 2026-12-04 · fight and render loops … v0.52.99: per-frame allocations were found only by review, once wrongly (TK-421)
+
+- **Seen:** the owner: «дуже часто я наблюдаю … створення нових обєктів» — the review before the push of spec 191
+  reported `HookEscapeProcess` building `getHookEscapeConfig()` every fight step (TK-420.1).
+- **Cause:** «no allocations in hot loops» (DEVELOPMENT_RULES) had no check, so it held only as far as a review read
+  the code. That review was itself wrong: `FightPhysicsConfigAdapter` caches every getter by the override revision
+  (spec 027, `game_config_composition.js`), so the game built no object there; only the checks did, because their
+  adapters were composed without a revision (`config_test_composition.js`, `game-cycle` `createConfig`).
+  `GameCompositionRoot` also kept an uncached fallback adapter. Measured: a fight step of the game's code allocates
+  ~130 KB (frozen records, arrays, `filter` / `sort` in the fight stages), a fight render frame ~1.9 KB.
+- **Fix (v0.52.100):** `AllocationMeter` (sampling heap profiler, also short-lived objects, sites with file:line);
+  budgets for the fight step (idle, pull, landing; +5 %) and the fight render frame as a player sees it (+~2 %: one new
+  record per frame fails); the check configs are cached as in the game; the fallback adapter removed (the composition
+  root requires the config composition's adapter). The fight's 130 KB are a separate cleanup; the budget is lowered
+  with it.
+- **Rule:** R34.
+- **Check:** `game-cycle` fails with an uncached config adapter; `render_frame_test_composition` fails with one
+  frozen record per HUD frame (both proven, files restored byte for byte).
 
 ## I-35 · 2026-11-29 · tackle stress model … v0.52.90: the tackle broke with no load on it (TK-413)
 

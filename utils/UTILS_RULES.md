@@ -53,7 +53,10 @@ wrappers, duplicate runners or general testing framework for one scenario. Produ
    Checks of the `release` suite build the committed HEAD (`pages-release`), so `npm run check` leaves them out; run
    `npm run check:release` before every push (TK-272.1).
 4. Do not change baselines or weaken guards to hide a regression. The game-cycle baseline changes only for an
-   explicitly intended gameplay change with its documented reason.
+   explicitly intended gameplay change with its documented reason. The same holds for the allocation budgets of hot
+   loops (TK-421, `testing/core/allocation_meter.js`: V8's sampling heap profiler in-process, bytes per step and the
+   allocating functions): lower a budget when a loop gets leaner, raise it only with the owner's approval. Measure the
+   production composition (a cached config adapter, no DEV snapshot) and keep the check's own loop allocation-free.
 5. Remove replaced assertions and helpers with no remaining consumer. Preserve useful simulations when pruning
    visual checks. The owner has authorized this audit's removal of visual/duplicate implementation assertions.
 6. Keep success output short. On failure identify the scenario and expected behavior. Never retain verbose logs
