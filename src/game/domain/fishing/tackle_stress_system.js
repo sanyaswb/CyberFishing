@@ -204,32 +204,9 @@ export class TackleStressSystem {
     return this.getWeakestTackleLimitFrame().weakestTackleLimitKg;
   }
 
+  // The resolver's own record, valid until the next call (spec 192).
   getWeakestTackleLimitFrame() {
-    if (this.#weakestLimitResolver?.resolve) {
-      return this.#weakestLimitResolver.resolve({
-        rod: this.#rod,
-        reel: this.#reel,
-        lineSystem: this.#lineSystem,
-        leader: this.#leader,
-        hook: this.#hook,
-      });
-    }
-
-    const values = [
-      this.getEffectiveRodMaxLoadKg(),
-      this.getEffectiveLineSystemMaxLoadKg(),
-      this.getEffectiveLeaderMaxLoadKg(),
-      this.getEffectiveHookMaxLoadKg(),
-      this.getEffectiveReelMaxLoadKg(),
-    ]
-      .map((value) => Number(value))
-      .filter((value) => Number.isFinite(value) && value > 0);
-
-    return Object.freeze({
-      weakestTackleLimitKg: values.length > 0 ? Math.min(...values) : 1,
-      component: "fallback",
-      candidates: Object.freeze([]),
-    });
+    return this.#weakestLimitResolver.resolve(this.#rod, this.#reel, this.#lineSystem, this.#leader, this.#hook);
   }
 
   getEffectiveRodMaxLoadKg() {

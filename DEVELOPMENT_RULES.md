@@ -75,6 +75,9 @@ Performance:
 - use pooling only for proven high-frequency allocation problems;
 - avoid transport/global lookups in hot paths.
 - hot-loop read models (for example the fight frame) are reused objects written in place; diagnostics snapshots are built only when DEV composes them;
+- a fight producer's result is its own record, valid until its next call (spec 192): a reader that keeps a value
+  longer copies it (a DEV snapshot copies fields, never holds the record); a calculator whose two results are needed
+  at once takes the caller's `out` record;
 - normalized configuration is computed once per runtime config revision, not per frame.
 
 **Weather export — mandatory when the weather changes (owner, 2026-11-26, spec 189: «погода буде ще змінюватись …

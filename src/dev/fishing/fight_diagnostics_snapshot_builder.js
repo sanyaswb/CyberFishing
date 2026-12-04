@@ -933,7 +933,7 @@ export class FightDiagnosticsSnapshotBuilder {
       fishConditionMaxStamina: fishCondition?.maxStamina ?? 0,
       fishConditionMaxEndurance:
         fishCondition?.maxEndurance ?? fishCondition?.maxPoints ?? 0,
-      staminaFrame,
+      // Spec 192: no reference to the stamina frame itself — it is the producer's record, rewritten every step.
       staminaFrameSource: staminaFrame?.source || "none",
       staminaPhase: staminaFrame?.phase || "stamina",
       framePhase: staminaFrame?.framePhase || staminaFrame?.phase || "stamina",

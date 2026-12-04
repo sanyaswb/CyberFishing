@@ -23,6 +23,13 @@ export class FishForceSystem {
   #enduranceMovementDebuffCalculator = new EnduranceMovementDebuffCalculator();
   #physicsConfig;
   #diagnostics = {};
+  // Spec 192: the result, its diagnostics and the endurance debug fields are records of this system, written in
+  // place every calculate() and valid until the next one (no new object per fight step).
+  #result = {};
+  #enduranceMovementDebug = {};
+  #forceInput = {};
+  #fishForceFrame = {};
+  #fishForceBeforeExhaustionFrame = {};
   // The fish's runtime physics normalized once per physics object (the fish replaces the object when it changes).
   #fishPhysicsSource = null;
   #fishPhysics = null;
@@ -199,32 +206,23 @@ export class FishForceSystem {
       0,
       Number(behavior.speedMultiplier ?? Math.abs(behavior.moveX || 0)) || 0,
     );
-    const fishForceFrame = this.#forceCalculator.calculate({
-      fishWeightKg: this.#fish.getWeight(),
-      fishBasePower,
-      fishBaseSpeed,
-      fishStateForceMultiplier: behaviorPowerRatio,
-      fishStateSpeedMultiplier: behaviorSpeedRatio,
-      directionMultiplier,
-      tautBodyResistancePerKg: waterConfig.tautBodyResistancePerKg,
-      rodLimitKg: 0,
-      rodHoldKg: 0,
-      waterMotionResistance: waterConfig.motionResistance,
-      waterSpeedMultiplier: waterConfig.speedMultiplier,
-    });
-    const fishForceBeforeExhaustionFrame = this.#forceCalculator.calculate({
-      fishWeightKg: this.#fish.getWeight(),
-      fishBasePower: configuredFishBasePower,
-      fishBaseSpeed,
-      fishStateForceMultiplier: behaviorPowerRatio,
-      fishStateSpeedMultiplier: behaviorSpeedRatio,
-      directionMultiplier,
-      tautBodyResistancePerKg: waterConfig.tautBodyResistancePerKg,
-      rodLimitKg: 0,
-      rodHoldKg: 0,
-      waterMotionResistance: waterConfig.motionResistance,
-      waterSpeedMultiplier: waterConfig.speedMultiplier,
-    });
+    // Spec 192: one input record for both force frames (they differ only in the base power), two result records.
+    const forceInput = this.#forceInput;
+    forceInput.fishWeightKg = this.#fish.getWeight();
+    forceInput.fishBasePower = fishBasePower;
+    forceInput.fishBaseSpeed = fishBaseSpeed;
+    forceInput.fishStateForceMultiplier = behaviorPowerRatio;
+    forceInput.fishStateSpeedMultiplier = behaviorSpeedRatio;
+    forceInput.directionMultiplier = directionMultiplier;
+    forceInput.tautBodyResistancePerKg = waterConfig.tautBodyResistancePerKg;
+    forceInput.rodLimitKg = 0;
+    forceInput.rodHoldKg = 0;
+    forceInput.waterMotionResistance = waterConfig.motionResistance;
+    forceInput.waterSpeedMultiplier = waterConfig.speedMultiplier;
+    const fishForceFrame = this.#forceCalculator.calculate(forceInput, this.#fishForceFrame);
+    forceInput.fishBasePower = configuredFishBasePower;
+    const fishForceBeforeExhaustionFrame =
+      this.#forceCalculator.calculate(forceInput, this.#fishForceBeforeExhaustionFrame);
     const currentStateMaxActiveForceKg =
       fishForceFrame.fishPassiveKg *
       behaviorTargetPowerRatio *
@@ -342,236 +340,221 @@ export class FishForceSystem {
           )
         : 0;
 
-    this.#diagnostics = {
-      fishState: behavior.name,
-      fishWeightKg: this.#fish.getWeight(),
-      fishBasePower,
-      fishConfiguredBasePower: configuredFishBasePower,
-      fishInitialPower,
-      fishCurrentPower,
-      fishPowerBeforeMastery,
-      fishPowerRatio,
-      fishPowerDebuff,
-      fishPowerMinBaseRatio:
-        this.#config?.stamina?.mechanics?.powerDebuff?.minBasePowerRatio ??
-        this.#config?.stamina?.mechanics?.minBasePowerRatio ??
-        0.2,
-      fishPowerDebuffCurvePower:
-        this.#config?.stamina?.mechanics?.powerDebuff?.curvePower ?? 1.0,
-      fishBasePowerExhaustionLoss: Math.max(
-        0,
-        configuredFishBasePower - fishBasePower,
-      ),
-      fishBaseSpeed,
-      rawFishBaseSpeed,
-      fishBaseSpeedMultiplier,
-      pullMult: behaviorPowerRatio,
-      moveMult: behaviorSpeedRatio,
-      fishRuntimeForceMultiplier: behaviorPowerRatio,
-      fishStateTargetForceMultiplier: behaviorTargetPowerRatio,
-      staticFishForceKg: staticForceKg,
-      fishPassiveKg: fishForceFrame.fishPassiveKg,
-      fishBaseForceCurrentKg: fishForceFrame.fishPassiveKg,
-      fishBaseForceWithoutPowerDebuffKg:
-        fishForceBeforeExhaustionFrame.fishPassiveKg,
-      fishBaseForcePowerLossKg,
-      currentStateMaxActiveForceKg,
-      fishCurrentStateMaxActiveForceKg: currentStateMaxActiveForceKg,
-      fishCurrentStateMaxForceKg,
-      fishStateMaxForceWithoutPowerDebuffKg: stateMaxForceWithoutPowerDebuffKg,
-      fishStateMaxForcePowerLossKg,
-      fishActiveKg: fishForceFrame.fishActiveKg,
-      fishOppositionKg: fishForceFrame.fishOppositionKg,
-      fishPassiveWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishPassiveKg,
-      fishActiveWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishActiveKg,
-      fishOppositionWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishOppositionKg,
-      fishPassiveExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishPassiveKg -
-          fishForceFrame.fishPassiveKg,
-      ),
-      fishActiveExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishActiveKg -
-          fishForceFrame.fishActiveKg,
-      ),
-      fishOppositionExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishOppositionKg -
-          fishForceFrame.fishOppositionKg,
-      ),
-      fishTensionKg: fishForceFrame.fishTensionKg,
-      totalFishForceKg,
-      fishSpeedPxPerSec: Math.hypot(this.#targetVelocity.x, this.#targetVelocity.y),
-      fishSpeedMps: Math.hypot(this.#targetVelocity.x, this.#targetVelocity.y) / pixelsPerMeter,
-      fishWonForceKg: dragFrame.fishWonForceKg,
-      fishWonRadialForceKg: dragFrame.fishWonRadialForceKg,
-      fishWonYForceKg: dragFrame.fishWonYForceKg,
-      yAwayRatio: dragFrame.yAwayRatio,
-      fishMoveIntentRadial: Number(movementIntent.radial) || 0,
-      fishMoveIntentLateral: Number(movementIntent.lateral) || 0,
-      fishMoveDirX: moveDir.x,
-      fishMoveDirY: moveDir.y,
-      fishRadialSpeedPxPerSec: dragFrame.radialSpeedPxPerSec,
-      finalRadialSpeedPxPerSec: dragFrame.finalRadialSpeedPxPerSec,
-      fishTangentSpeedPxPerSec: dragFrame.tangentSpeedPxPerSec,
-      radialEscapeForceKg: dragFrame.radialEscapeForceKg,
-      activeRodHoldKgForEscape: Math.max(0, Number(activeRodHoldKg) || 0),
-      escapeOpposingHoldKg: holdOpposition.forceKg,
-      holdOppositionRatio: holdOpposition.ratio,
-      modelFishEscapeSpeedPxPerSec: speedPxPerSec,
-      modelFishEscapeVelocityX: modelVelocityX,
-      modelFishEscapeVelocityY: modelVelocityY,
-      targetXSpeedPxPerSec: dragFrame.targetXSpeedPxPerSec,
-      targetYSpeedPxPerSec: dragFrame.targetYSpeedPxPerSec,
-      finalXSpeedPxPerSec: dragFrame.finalXSpeedPxPerSec,
-      finalYSpeedPxPerSec: dragFrame.finalYSpeedPxPerSec,
-      dragBlockedForceKg: dragFrame.dragBlockedForceKg,
-      excessYForceKg: dragFrame.excessYForceKg,
-      yEscapeForceKg: dragFrame.yEscapeForceKg,
-      dragSlowedYSpeedPxPerSec: dragFrame.dragSlowedYSpeedPxPerSec,
-      excessYSpeedPxPerSec: dragFrame.excessYSpeedPxPerSec,
-      dragCanBeExceeded: dragFrame.dragCanBeExceeded,
-      dragEngaged: dragFrame.dragEngaged,
-      shouldSlipDrag: dragFrame.shouldSlipDrag,
-      staminaPressureRatio,
-      staminaRatio,
-      staminaActivityMultiplier,
-      exhaustionProgress,
-      exhaustionSpeedMultiplier,
-      ...enduranceMovementDebug,
-      opposition,
-      directionResistanceMultiplier: directionMultiplier,
-      fishDirectionState: directionInfo.name,
-      fishOwnTowardSpeedMps,
-      awayFromPlayerRatio: outwardRatio,
-      dragRatio: clampUnit(dragRatio),
-      dragLimitKg: playerData.dragLimitKg,
-      effectiveDragLimitKg: playerData.effectiveDragLimitKg,
-      dragLocked,
-      lineTaut: dragFrame.lineTaut,
-      hasReel,
-      anglePenalty: playerData.anglePenalty,
-      angleStressRatio: playerData.angleStressRatio,
-      angleDeg: playerData.angleDeg,
-      currentVelocityX: currentVelocity.x,
-      currentVelocityY: currentVelocity.y,
-      relativeSpeedMps,
-      lastDash: lastDashDebug,
-      lastDashActive: behavior.name === (lastDashDebug.stateName || "lastDash"),
-      lastDashInZone: !!lastDashDebug.inZone,
-      lastDashBlockedByCatchZone:
-        !!lastDashDebug.blockedByCatchZone,
-    };
+    const diagnostics = this.#diagnostics;
+    diagnostics.fishState = behavior.name;
+    diagnostics.fishWeightKg = this.#fish.getWeight();
+    diagnostics.fishBasePower = fishBasePower;
+    diagnostics.fishConfiguredBasePower = configuredFishBasePower;
+    diagnostics.fishInitialPower = fishInitialPower;
+    diagnostics.fishCurrentPower = fishCurrentPower;
+    diagnostics.fishPowerBeforeMastery = fishPowerBeforeMastery;
+    diagnostics.fishPowerRatio = fishPowerRatio;
+    diagnostics.fishPowerDebuff = fishPowerDebuff;
+    diagnostics.fishPowerMinBaseRatio = this.#config?.stamina?.mechanics?.powerDebuff?.minBasePowerRatio ??
+      this.#config?.stamina?.mechanics?.minBasePowerRatio ??
+      0.2;
+    diagnostics.fishPowerDebuffCurvePower = this.#config?.stamina?.mechanics?.powerDebuff?.curvePower ?? 1.0;
+    diagnostics.fishBasePowerExhaustionLoss = Math.max(
+      0,
+      configuredFishBasePower - fishBasePower,
+    );
+    diagnostics.fishBaseSpeed = fishBaseSpeed;
+    diagnostics.rawFishBaseSpeed = rawFishBaseSpeed;
+    diagnostics.fishBaseSpeedMultiplier = fishBaseSpeedMultiplier;
+    diagnostics.pullMult = behaviorPowerRatio;
+    diagnostics.moveMult = behaviorSpeedRatio;
+    diagnostics.fishRuntimeForceMultiplier = behaviorPowerRatio;
+    diagnostics.fishStateTargetForceMultiplier = behaviorTargetPowerRatio;
+    diagnostics.staticFishForceKg = staticForceKg;
+    diagnostics.fishPassiveKg = fishForceFrame.fishPassiveKg;
+    diagnostics.fishBaseForceCurrentKg = fishForceFrame.fishPassiveKg;
+    diagnostics.fishBaseForceWithoutPowerDebuffKg = fishForceBeforeExhaustionFrame.fishPassiveKg;
+    diagnostics.fishBaseForcePowerLossKg = fishBaseForcePowerLossKg;
+    diagnostics.currentStateMaxActiveForceKg = currentStateMaxActiveForceKg;
+    diagnostics.fishCurrentStateMaxActiveForceKg = currentStateMaxActiveForceKg;
+    diagnostics.fishCurrentStateMaxForceKg = fishCurrentStateMaxForceKg;
+    diagnostics.fishStateMaxForceWithoutPowerDebuffKg = stateMaxForceWithoutPowerDebuffKg;
+    diagnostics.fishStateMaxForcePowerLossKg = fishStateMaxForcePowerLossKg;
+    diagnostics.fishActiveKg = fishForceFrame.fishActiveKg;
+    diagnostics.fishOppositionKg = fishForceFrame.fishOppositionKg;
+    diagnostics.fishPassiveWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishPassiveKg;
+    diagnostics.fishActiveWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishActiveKg;
+    diagnostics.fishOppositionWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishOppositionKg;
+    diagnostics.fishPassiveExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishPassiveKg -
+      fishForceFrame.fishPassiveKg,
+    );
+    diagnostics.fishActiveExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishActiveKg -
+      fishForceFrame.fishActiveKg,
+    );
+    diagnostics.fishOppositionExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishOppositionKg -
+      fishForceFrame.fishOppositionKg,
+    );
+    diagnostics.fishTensionKg = fishForceFrame.fishTensionKg;
+    diagnostics.totalFishForceKg = totalFishForceKg;
+    diagnostics.fishSpeedPxPerSec = Math.hypot(this.#targetVelocity.x, this.#targetVelocity.y);
+    diagnostics.fishSpeedMps = Math.hypot(this.#targetVelocity.x, this.#targetVelocity.y) / pixelsPerMeter;
+    diagnostics.fishWonForceKg = dragFrame.fishWonForceKg;
+    diagnostics.fishWonRadialForceKg = dragFrame.fishWonRadialForceKg;
+    diagnostics.fishWonYForceKg = dragFrame.fishWonYForceKg;
+    diagnostics.yAwayRatio = dragFrame.yAwayRatio;
+    diagnostics.fishMoveIntentRadial = Number(movementIntent.radial) || 0;
+    diagnostics.fishMoveIntentLateral = Number(movementIntent.lateral) || 0;
+    diagnostics.fishMoveDirX = moveDir.x;
+    diagnostics.fishMoveDirY = moveDir.y;
+    diagnostics.fishRadialSpeedPxPerSec = dragFrame.radialSpeedPxPerSec;
+    diagnostics.finalRadialSpeedPxPerSec = dragFrame.finalRadialSpeedPxPerSec;
+    diagnostics.fishTangentSpeedPxPerSec = dragFrame.tangentSpeedPxPerSec;
+    diagnostics.radialEscapeForceKg = dragFrame.radialEscapeForceKg;
+    diagnostics.activeRodHoldKgForEscape = Math.max(0, Number(activeRodHoldKg) || 0);
+    diagnostics.escapeOpposingHoldKg = holdOpposition.forceKg;
+    diagnostics.holdOppositionRatio = holdOpposition.ratio;
+    diagnostics.modelFishEscapeSpeedPxPerSec = speedPxPerSec;
+    diagnostics.modelFishEscapeVelocityX = modelVelocityX;
+    diagnostics.modelFishEscapeVelocityY = modelVelocityY;
+    diagnostics.targetXSpeedPxPerSec = dragFrame.targetXSpeedPxPerSec;
+    diagnostics.targetYSpeedPxPerSec = dragFrame.targetYSpeedPxPerSec;
+    diagnostics.finalXSpeedPxPerSec = dragFrame.finalXSpeedPxPerSec;
+    diagnostics.finalYSpeedPxPerSec = dragFrame.finalYSpeedPxPerSec;
+    diagnostics.dragBlockedForceKg = dragFrame.dragBlockedForceKg;
+    diagnostics.excessYForceKg = dragFrame.excessYForceKg;
+    diagnostics.yEscapeForceKg = dragFrame.yEscapeForceKg;
+    diagnostics.dragSlowedYSpeedPxPerSec = dragFrame.dragSlowedYSpeedPxPerSec;
+    diagnostics.excessYSpeedPxPerSec = dragFrame.excessYSpeedPxPerSec;
+    diagnostics.dragCanBeExceeded = dragFrame.dragCanBeExceeded;
+    diagnostics.dragEngaged = dragFrame.dragEngaged;
+    diagnostics.shouldSlipDrag = dragFrame.shouldSlipDrag;
+    diagnostics.staminaPressureRatio = staminaPressureRatio;
+    diagnostics.staminaRatio = staminaRatio;
+    diagnostics.staminaActivityMultiplier = staminaActivityMultiplier;
+    diagnostics.exhaustionProgress = exhaustionProgress;
+    diagnostics.exhaustionSpeedMultiplier = exhaustionSpeedMultiplier;
+    Object.assign(diagnostics, enduranceMovementDebug);
+    diagnostics.opposition = opposition;
+    diagnostics.directionResistanceMultiplier = directionMultiplier;
+    diagnostics.fishDirectionState = directionInfo.name;
+    diagnostics.fishOwnTowardSpeedMps = fishOwnTowardSpeedMps;
+    diagnostics.awayFromPlayerRatio = outwardRatio;
+    diagnostics.dragRatio = clampUnit(dragRatio);
+    diagnostics.dragLimitKg = playerData.dragLimitKg;
+    diagnostics.effectiveDragLimitKg = playerData.effectiveDragLimitKg;
+    diagnostics.dragLocked = dragLocked;
+    diagnostics.lineTaut = dragFrame.lineTaut;
+    diagnostics.hasReel = hasReel;
+    diagnostics.anglePenalty = playerData.anglePenalty;
+    diagnostics.angleStressRatio = playerData.angleStressRatio;
+    diagnostics.angleDeg = playerData.angleDeg;
+    diagnostics.currentVelocityX = currentVelocity.x;
+    diagnostics.currentVelocityY = currentVelocity.y;
+    diagnostics.relativeSpeedMps = relativeSpeedMps;
+    diagnostics.lastDash = lastDashDebug;
+    diagnostics.lastDashActive = behavior.name === (lastDashDebug.stateName || "lastDash");
+    diagnostics.lastDashInZone = !!lastDashDebug.inZone;
+    diagnostics.lastDashBlockedByCatchZone = !!lastDashDebug.blockedByCatchZone;
 
-    return {
-      behavior,
-      targetVelocity: this.#targetVelocity,
-      tautTargetVelocity: this.#tautTargetVelocity,
-      fishWeightKg: this.#fish.getWeight(),
-      fishPhysicsConfig: fishPhysics,
-      staticFishForceKg: staticForceKg,
-      fishPassiveKg: fishForceFrame.fishPassiveKg,
-      fishActiveKg: fishForceFrame.fishActiveKg,
-      fishOppositionKg: fishForceFrame.fishOppositionKg,
-      fishPassiveWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishPassiveKg,
-      fishActiveWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishActiveKg,
-      fishOppositionWithoutExhaustionKg:
-        fishForceBeforeExhaustionFrame.fishOppositionKg,
-      fishPassiveExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishPassiveKg -
-          fishForceFrame.fishPassiveKg,
-      ),
-      fishActiveExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishActiveKg -
-          fishForceFrame.fishActiveKg,
-      ),
-      fishOppositionExhaustionLossKg: Math.max(
-        0,
-        fishForceBeforeExhaustionFrame.fishOppositionKg -
-          fishForceFrame.fishOppositionKg,
-      ),
-      fishTensionKg: fishForceFrame.fishTensionKg,
-      fishBasePower,
-      fishConfiguredBasePower: configuredFishBasePower,
-      fishInitialPower,
-      fishCurrentPower,
-      fishPowerBeforeMastery,
-      fishPowerRatio,
-      fishPowerDebuff,
-      fishPowerMinBaseRatio:
-        this.#config?.stamina?.mechanics?.powerDebuff?.minBasePowerRatio ??
-        this.#config?.stamina?.mechanics?.minBasePowerRatio ??
-        0.2,
-      fishPowerDebuffCurvePower:
-        this.#config?.stamina?.mechanics?.powerDebuff?.curvePower ?? 1.0,
-      fishBasePowerExhaustionLoss: Math.max(
-        0,
-        configuredFishBasePower - fishBasePower,
-      ),
-      fishBaseSpeed,
-      rawFishBaseSpeed,
-      fishBaseSpeedMultiplier,
-      fishRuntimeForceMultiplier: behaviorPowerRatio,
-      fishStateTargetForceMultiplier: behaviorTargetPowerRatio,
-      currentStateMaxActiveForceKg,
-      fishCurrentStateMaxActiveForceKg: currentStateMaxActiveForceKg,
-      fishCurrentStateMaxForceKg,
-      fishStateMaxForceWithoutPowerDebuffKg: stateMaxForceWithoutPowerDebuffKg,
-      fishStateMaxForcePowerLossKg,
-      fishBaseForceCurrentKg: fishForceFrame.fishPassiveKg,
-      fishBaseForceWithoutPowerDebuffKg:
-        fishForceBeforeExhaustionFrame.fishPassiveKg,
-      fishBaseForcePowerLossKg,
-      fishStateForceMultiplier: behaviorPowerRatio,
-      fishStateSpeedMultiplier: behaviorSpeedRatio,
-      directionResistanceMultiplier: directionMultiplier,
-      fishDirectionState: directionInfo.name,
-      fishOwnTowardSpeedMps,
-      waterMotionResistance: waterConfig.motionResistance,
-      waterSpeedMultiplier: waterConfig.speedMultiplier,
-      totalFishForceKg,
-      opposition,
-      yAwayRatio: outwardRatio,
-      radialAwayRatio: outwardRatio,
-      awayDirX: awayDir.x,
-      awayDirY: awayDir.y,
-      fishWonForceKg: dragFrame.fishWonForceKg,
-      fishWonRadialForceKg: dragFrame.fishWonRadialForceKg,
-      fishWonYForceKg: dragFrame.fishWonYForceKg,
-      radialEscapeForceKg: dragFrame.radialEscapeForceKg,
-      finalRadialSpeedPxPerSec: dragFrame.finalRadialSpeedPxPerSec,
-      radialSpeedPxPerSec: dragFrame.radialSpeedPxPerSec,
-      outwardRadialSpeedPxPerSec:
-        dragFrame.outwardRadialSpeedPxPerSec,
-      tangentSpeedPxPerSec: dragFrame.tangentSpeedPxPerSec,
-      fishMoveIntentRadial: Number(movementIntent.radial) || 0,
-      fishMoveIntentLateral: Number(movementIntent.lateral) || 0,
-      fishMoveDirX: moveDir.x,
-      fishMoveDirY: moveDir.y,
-      enduranceMovementDebuff,
-      ...enduranceMovementDebug,
-      dragBlockedForceKg: dragFrame.dragBlockedForceKg,
-      excessYForceKg: dragFrame.excessYForceKg,
-      yEscapeForceKg: dragFrame.yEscapeForceKg,
-      finalXSpeedPxPerSec: dragFrame.finalXSpeedPxPerSec,
-      finalYSpeedPxPerSec: dragFrame.finalYSpeedPxPerSec,
-      shouldSlipDrag: dragFrame.shouldSlipDrag,
-      staminaPressureRatio,
-      modelFishEscapeSpeedPxPerSec: speedPxPerSec,
-      modelFishEscapeVelocityX: modelVelocityX,
-      modelFishEscapeVelocityY: modelVelocityY,
-      awayFromPlayerRatio: outwardRatio,
-      player: playerData,
-      diagnostics: this.#diagnostics,
-    };
+    const result = this.#result;
+    result.behavior = behavior;
+    result.targetVelocity = this.#targetVelocity;
+    result.tautTargetVelocity = this.#tautTargetVelocity;
+    result.fishWeightKg = this.#fish.getWeight();
+    result.fishPhysicsConfig = fishPhysics;
+    result.staticFishForceKg = staticForceKg;
+    result.fishPassiveKg = fishForceFrame.fishPassiveKg;
+    result.fishActiveKg = fishForceFrame.fishActiveKg;
+    result.fishOppositionKg = fishForceFrame.fishOppositionKg;
+    result.fishPassiveWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishPassiveKg;
+    result.fishActiveWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishActiveKg;
+    result.fishOppositionWithoutExhaustionKg = fishForceBeforeExhaustionFrame.fishOppositionKg;
+    result.fishPassiveExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishPassiveKg -
+      fishForceFrame.fishPassiveKg,
+    );
+    result.fishActiveExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishActiveKg -
+      fishForceFrame.fishActiveKg,
+    );
+    result.fishOppositionExhaustionLossKg = Math.max(
+      0,
+      fishForceBeforeExhaustionFrame.fishOppositionKg -
+      fishForceFrame.fishOppositionKg,
+    );
+    result.fishTensionKg = fishForceFrame.fishTensionKg;
+    result.fishBasePower = fishBasePower;
+    result.fishConfiguredBasePower = configuredFishBasePower;
+    result.fishInitialPower = fishInitialPower;
+    result.fishCurrentPower = fishCurrentPower;
+    result.fishPowerBeforeMastery = fishPowerBeforeMastery;
+    result.fishPowerRatio = fishPowerRatio;
+    result.fishPowerDebuff = fishPowerDebuff;
+    result.fishPowerMinBaseRatio = this.#config?.stamina?.mechanics?.powerDebuff?.minBasePowerRatio ??
+      this.#config?.stamina?.mechanics?.minBasePowerRatio ??
+      0.2;
+    result.fishPowerDebuffCurvePower = this.#config?.stamina?.mechanics?.powerDebuff?.curvePower ?? 1.0;
+    result.fishBasePowerExhaustionLoss = Math.max(
+      0,
+      configuredFishBasePower - fishBasePower,
+    );
+    result.fishBaseSpeed = fishBaseSpeed;
+    result.rawFishBaseSpeed = rawFishBaseSpeed;
+    result.fishBaseSpeedMultiplier = fishBaseSpeedMultiplier;
+    result.fishRuntimeForceMultiplier = behaviorPowerRatio;
+    result.fishStateTargetForceMultiplier = behaviorTargetPowerRatio;
+    result.currentStateMaxActiveForceKg = currentStateMaxActiveForceKg;
+    result.fishCurrentStateMaxActiveForceKg = currentStateMaxActiveForceKg;
+    result.fishCurrentStateMaxForceKg = fishCurrentStateMaxForceKg;
+    result.fishStateMaxForceWithoutPowerDebuffKg = stateMaxForceWithoutPowerDebuffKg;
+    result.fishStateMaxForcePowerLossKg = fishStateMaxForcePowerLossKg;
+    result.fishBaseForceCurrentKg = fishForceFrame.fishPassiveKg;
+    result.fishBaseForceWithoutPowerDebuffKg = fishForceBeforeExhaustionFrame.fishPassiveKg;
+    result.fishBaseForcePowerLossKg = fishBaseForcePowerLossKg;
+    result.fishStateForceMultiplier = behaviorPowerRatio;
+    result.fishStateSpeedMultiplier = behaviorSpeedRatio;
+    result.directionResistanceMultiplier = directionMultiplier;
+    result.fishDirectionState = directionInfo.name;
+    result.fishOwnTowardSpeedMps = fishOwnTowardSpeedMps;
+    result.waterMotionResistance = waterConfig.motionResistance;
+    result.waterSpeedMultiplier = waterConfig.speedMultiplier;
+    result.totalFishForceKg = totalFishForceKg;
+    result.opposition = opposition;
+    result.yAwayRatio = outwardRatio;
+    result.radialAwayRatio = outwardRatio;
+    result.awayDirX = awayDir.x;
+    result.awayDirY = awayDir.y;
+    result.fishWonForceKg = dragFrame.fishWonForceKg;
+    result.fishWonRadialForceKg = dragFrame.fishWonRadialForceKg;
+    result.fishWonYForceKg = dragFrame.fishWonYForceKg;
+    result.radialEscapeForceKg = dragFrame.radialEscapeForceKg;
+    result.finalRadialSpeedPxPerSec = dragFrame.finalRadialSpeedPxPerSec;
+    result.radialSpeedPxPerSec = dragFrame.radialSpeedPxPerSec;
+    result.outwardRadialSpeedPxPerSec = dragFrame.outwardRadialSpeedPxPerSec;
+    result.tangentSpeedPxPerSec = dragFrame.tangentSpeedPxPerSec;
+    result.fishMoveIntentRadial = Number(movementIntent.radial) || 0;
+    result.fishMoveIntentLateral = Number(movementIntent.lateral) || 0;
+    result.fishMoveDirX = moveDir.x;
+    result.fishMoveDirY = moveDir.y;
+    result.enduranceMovementDebuff = enduranceMovementDebuff;
+    Object.assign(result, enduranceMovementDebug);
+    result.dragBlockedForceKg = dragFrame.dragBlockedForceKg;
+    result.excessYForceKg = dragFrame.excessYForceKg;
+    result.yEscapeForceKg = dragFrame.yEscapeForceKg;
+    result.finalXSpeedPxPerSec = dragFrame.finalXSpeedPxPerSec;
+    result.finalYSpeedPxPerSec = dragFrame.finalYSpeedPxPerSec;
+    result.shouldSlipDrag = dragFrame.shouldSlipDrag;
+    result.staminaPressureRatio = staminaPressureRatio;
+    result.modelFishEscapeSpeedPxPerSec = speedPxPerSec;
+    result.modelFishEscapeVelocityX = modelVelocityX;
+    result.modelFishEscapeVelocityY = modelVelocityY;
+    result.awayFromPlayerRatio = outwardRatio;
+    result.player = playerData;
+    result.diagnostics = this.#diagnostics;
+    return result;
   }
 
   calculatePlayerForce({
@@ -649,33 +632,30 @@ export class FishForceSystem {
       movementDebug.effectiveRadialRange || frame?.radialRangeOverride;
     const multipliers = frame?.behaviorWeightMultipliers || {};
     const target = frame?.exhaustedRadialRange;
-    return {
-      enduranceMovementDebuffEnabled: frame?.enabled === true,
-      enduranceMovementDebuffActive: frame?.active === true,
-      enduranceMovementDebuffProgress: frame?.enduranceProgress ?? 0,
-      enduranceMovementDebuffPower: frame?.debuffPower ?? 0,
-      enduranceLastSelectedBehavior:
-        movementDebug.selectedBehavior || behavior?.name || "unknown",
-      enduranceLastSampledRadialIntent:
-        movementDebug.sampledRadialIntent ?? null,
-      enduranceLastSampledLateralIntent:
-        movementDebug.sampledLateralIntent ?? null,
-      enduranceTargetRadialMin: Array.isArray(target) ? target[0] : null,
-      enduranceTargetRadialMax: Array.isArray(target) ? target[1] : null,
-      enduranceBaseRadialMin: Array.isArray(base) ? base[0] : null,
-      enduranceBaseRadialMax: Array.isArray(base) ? base[1] : null,
-      enduranceEffectiveRadialMin: Array.isArray(effective)
-        ? effective[0]
-        : null,
-      enduranceEffectiveRadialMax: Array.isArray(effective)
-        ? effective[1]
-        : null,
-      enduranceDashWeightMultiplier: multipliers.dash ?? 1,
-      enduranceLastDashWeightMultiplier: multipliers.lastDash ?? 1,
-      enduranceSwimWeightMultiplier: multipliers.swim ?? 1,
-      enduranceIdleWeightMultiplier: multipliers.idle ?? 1,
-      enduranceRestWeightMultiplier: multipliers.rest ?? 1,
-    };
+    const debug = this.#enduranceMovementDebug;
+    debug.enduranceMovementDebuffEnabled = frame?.enabled === true;
+    debug.enduranceMovementDebuffActive = frame?.active === true;
+    debug.enduranceMovementDebuffProgress = frame?.enduranceProgress ?? 0;
+    debug.enduranceMovementDebuffPower = frame?.debuffPower ?? 0;
+    debug.enduranceLastSelectedBehavior = movementDebug.selectedBehavior || behavior?.name || "unknown";
+    debug.enduranceLastSampledRadialIntent = movementDebug.sampledRadialIntent ?? null;
+    debug.enduranceLastSampledLateralIntent = movementDebug.sampledLateralIntent ?? null;
+    debug.enduranceTargetRadialMin = Array.isArray(target) ? target[0] : null;
+    debug.enduranceTargetRadialMax = Array.isArray(target) ? target[1] : null;
+    debug.enduranceBaseRadialMin = Array.isArray(base) ? base[0] : null;
+    debug.enduranceBaseRadialMax = Array.isArray(base) ? base[1] : null;
+    debug.enduranceEffectiveRadialMin = Array.isArray(effective)
+      ? effective[0]
+      : null;
+    debug.enduranceEffectiveRadialMax = Array.isArray(effective)
+      ? effective[1]
+      : null;
+    debug.enduranceDashWeightMultiplier = multipliers.dash ?? 1;
+    debug.enduranceLastDashWeightMultiplier = multipliers.lastDash ?? 1;
+    debug.enduranceSwimWeightMultiplier = multipliers.swim ?? 1;
+    debug.enduranceIdleWeightMultiplier = multipliers.idle ?? 1;
+    debug.enduranceRestWeightMultiplier = multipliers.rest ?? 1;
+    return debug;
   }
 
   #getCurrentVelocityPxPerSec(env, physics) {

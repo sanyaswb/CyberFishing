@@ -7,6 +7,8 @@ export class FishRetrieveSystem {
   #configSource;
   #calculator = new SimpleFightForceCalculator();
   #dragForceCalculator = new DragForceCalculator();
+  #forceInput = {};
+  #forceFrame = {};
 
   constructor(configSource = {}) {
     this.#configSource = configSource || {};
@@ -31,37 +33,26 @@ export class FishRetrieveSystem {
     const water = this.#resolveWaterConfig();
     const tension = this.#resolveTensionConfig();
     const rodHold = this.#resolveRodHoldConfig();
-    const frame = this.#calculator.calculate({
-      fishWeightKg: this.#resolveFishWeight(forceData),
-      fishBasePower: nonNegativeFiniteOr(forceData?.fishBasePower, 1),
-      fishBaseSpeed: nonNegativeFiniteOr(forceData?.fishBaseSpeed, 1),
-      fishStateForceMultiplier: nonNegativeFiniteOr(
-        forceData?.fishStateForceMultiplier,
-        1,
-      ),
-      fishStateSpeedMultiplier: nonNegativeFiniteOr(
-        forceData?.fishStateSpeedMultiplier,
-        1,
-      ),
-      directionMultiplier: nonNegativeFiniteOr(
-        forceData?.directionResistanceMultiplier,
-        1,
-      ),
-      tautBodyResistancePerKg: water.tautBodyResistancePerKg,
-      rodLimitKg: nonNegativeFiniteOr(rodPullResult?.rodLimitKg),
-      rodHoldTensionCeilingMultiplier:
-        nonNegativeFiniteOr(
-          rodPullResult?.tensionCeilingMultiplier,
-          rodHold.tensionCeilingMultiplier,
-        ),
-      rodHoldKg: this.#resolvePlayerPullPressure(rodPullResult),
-      rodAngleMultiplier: this.#ratio(forceData?.player?.anglePenalty, 1),
-      holdTensionRatio: this.#ratio(rodPullResult?.holdTensionRatio, 1),
-      movableHoldTensionCapRatio: tension.movableHoldTensionCapRatio,
-      fishCanMoveTowardPlayer: true,
-      waterMotionResistance: water.motionResistance,
-      waterSpeedMultiplier: water.speedMultiplier,
-    });
+    // Spec 192: the force input and result are this system's records, written in place (read within this call).
+    const input = this.#forceInput;
+    input.fishWeightKg = this.#resolveFishWeight(forceData);
+    input.fishBasePower = nonNegativeFiniteOr(forceData?.fishBasePower, 1);
+    input.fishBaseSpeed = nonNegativeFiniteOr(forceData?.fishBaseSpeed, 1);
+    input.fishStateForceMultiplier = nonNegativeFiniteOr(forceData?.fishStateForceMultiplier, 1);
+    input.fishStateSpeedMultiplier = nonNegativeFiniteOr(forceData?.fishStateSpeedMultiplier, 1);
+    input.directionMultiplier = nonNegativeFiniteOr(forceData?.directionResistanceMultiplier, 1);
+    input.tautBodyResistancePerKg = water.tautBodyResistancePerKg;
+    input.rodLimitKg = nonNegativeFiniteOr(rodPullResult?.rodLimitKg);
+    input.rodHoldTensionCeilingMultiplier =
+      nonNegativeFiniteOr(rodPullResult?.tensionCeilingMultiplier, rodHold.tensionCeilingMultiplier);
+    input.rodHoldKg = this.#resolvePlayerPullPressure(rodPullResult);
+    input.rodAngleMultiplier = this.#ratio(forceData?.player?.anglePenalty, 1);
+    input.holdTensionRatio = this.#ratio(rodPullResult?.holdTensionRatio, 1);
+    input.movableHoldTensionCapRatio = tension.movableHoldTensionCapRatio;
+    input.fishCanMoveTowardPlayer = true;
+    input.waterMotionResistance = water.motionResistance;
+    input.waterSpeedMultiplier = water.speedMultiplier;
+    const frame = this.#calculator.calculate(input, this.#forceFrame);
     const pixelsPerMeter = this.#resolvePixelsPerMeter();
     const dragFrame = this.#dragForceCalculator.calculate({
       fishOppositionKg: frame.fishOppositionKg,

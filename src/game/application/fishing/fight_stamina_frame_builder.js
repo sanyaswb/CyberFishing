@@ -2,10 +2,21 @@ import { StaminaBalanceFrame } from "../../domain/fishing/stamina/stamina_balanc
 import { hasFinitePoint } from "../../../engine/math/number_normalization.js";
 import { isLineTaut } from "../../domain/fishing/line_state_queries.js";
 
+const EMPTY_CONFIG = Object.freeze({});
+
+// A finite positive number, or null for the next source.
+function firstPositive(candidate) {
+  const value = Number(candidate);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 // Fight pipeline stage resolve_stamina_frame: the fish stamina frame of one step (resistance, lateral context,
-// line angle and tautness) and the one-time budget overflow warning; reset() re-arms the warning.
+// line angle and tautness) and the one-time budget overflow warning; reset() re-arms the warning. Spec 192: it
+// returns the balance frame's own record (valid until the next step) and allocates nothing per step.
 export class FightStaminaFrameBuilder {
   #staminaBalanceFrame = new StaminaBalanceFrame();
+  #balanceInput = {};
+  #lateralContext = { fishLateralOffsetPx: 0, maxAllowedLateralOffsetPx: 0, angleRatio: 0 };
   #staminaBudgetOverflowWarningActive = false;
   #config;
   #logger;
@@ -55,125 +66,46 @@ export class FightStaminaFrameBuilder {
       : 0;
     const playerPressureControlExhausted =
       playerPressureFatigue?.isControlExhausted === true;
-    const weakestFrame =
-      stressSystem.getWeakestTackleLimitFrame() ||
-      Object.freeze({
-        weakestTackleLimitKg:
-          Math.max(0, Number(stressSystem.getEffectiveMaxTackleLoadKg()) || 0),
-        component: "stress_system",
-        candidates: Object.freeze([]),
-      });
-    const frame = this.#staminaBalanceFrame.create({
-      phase: fishCondition?.phase || "stamina",
-      playerIsPulling,
-      fishTensionKg:
-        fishRetrieveResult?.fishTensionKg ?? forceData?.fishTensionKg,
-      appliedRodHoldKg,
-      appliedReelHoldKg,
-      appliedControlKg,
-      playerPressureControlExhausted,
-      playerFatigueProgress: playerPressureFatigue?.fatigueProgress ?? 0,
-      weakestTackleLimitKg: weakestFrame.weakestTackleLimitKg,
-      currentStamina: fishCondition?.currentStamina,
-      maxStamina: fishCondition?.maxStamina ?? fishCondition?.maxPoints,
-      lineAngleDeg: this.#resolveLineAngleDeg({
-        floatEntity,
-        rodTipPosition,
-        rodControlResult,
-      }),
-      fishLateralContext: this.#resolveStaminaLateralContext({
-        rodControlResult,
-      }),
-      controlDirectionX: rodControlResult?.inputDirectionX ?? 0,
-      rawStaminaInputActive: this.#resolveRawStaminaInputActive({
-        fightInput,
-      }),
-      fishStaminaResistanceKg: this.#resolveFishStaminaResistanceKg({
-        forceData,
-        fishRetrieveResult,
-      }),
-      isLineFullyExtended: !!lineState?.isFullyExtended,
-      fishWonRadialForceKg:
-        fishRetrieveResult?.fishWonRadialForceKg ??
-        forceData?.fishWonRadialForceKg,
-      dragBlockedForceKg:
-        fishRetrieveResult?.dragBlockedForceKg ??
-        forceData?.dragBlockedForceKg,
-      lineTaut:
-        fishRetrieveResult?.lineTaut ??
-        forceData?.lineTaut ??
-        isLineTaut(lineState),
-      lineTautRatio: this.#resolveLineTautRatio({
-        fishRetrieveResult,
-        forceData,
-        lineState,
-      }),
-      fishBehaviorName: this.#resolveFishBehaviorName(forceData),
-      shouldSlipDrag:
-        fishRetrieveResult?.shouldSlipDrag ?? forceData?.shouldSlipDrag,
-      hardLineLimit:
-        !!lineState?.isFullyExtended ||
-        !!fishRetrieveResult?.tensionBlocked,
-      currentExhaustion: fishCondition?.currentExhaustion,
-      maxEndurance:
-        fishCondition?.maxEndurance ?? fishCondition?.maxPoints,
-      dtSec,
-      config:
-        this.#config?.stamina?.mechanics ||
-        physics?.stamina?.mechanics ||
-        {},
-    });
-
-    if (frame) {
-      this.#warnStaminaBudgetOverflow(frame);
-      return Object.freeze({
-        ...frame,
-        angleStressRatio: frame.angleStressRatio,
-        staminaPressureRatio: frame.activeDrainRatio,
-        weakestTackleLimitComponent: weakestFrame.component,
-        weakestTackleLimitCandidates: weakestFrame.candidates,
-      });
-    }
-
-    return Object.freeze({
-      playerPowerIsPulling: playerIsPulling,
-      angleStressRatio: Math.max(
-        0,
-        Math.min(1, Number(forceData?.player?.angleStressRatio) || 0),
-      ),
-      staminaPressureRatio: 0,
-      framePhase: fishCondition?.phase || "stamina",
-      frameCurrentExhaustion: Math.max(
-        0,
-        Number(fishCondition?.currentExhaustion) || 0,
-      ),
-      frameMaxEndurance: Math.max(
-        0,
-        Number(fishCondition?.maxEndurance ?? fishCondition?.maxPoints) || 0,
-      ),
-      frameEnduranceProgress:
-        this.#resolveFrameEnduranceProgress(fishCondition),
-      isLineFullyExtended: !!lineState?.isFullyExtended,
-      source: "legacy_fallback",
-    });
+    const weakestFrame = stressSystem.getWeakestTackleLimitFrame();
+    // Spec 192: one input record for the balance frame, written in place every step (no argument object per step).
+    const input = this.#balanceInput;
+    input.phase = fishCondition?.phase || "stamina";
+    input.playerIsPulling = playerIsPulling;
+    input.fishTensionKg = fishRetrieveResult?.fishTensionKg ?? forceData?.fishTensionKg;
+    input.appliedRodHoldKg = appliedRodHoldKg;
+    input.appliedReelHoldKg = appliedReelHoldKg;
+    input.appliedControlKg = appliedControlKg;
+    input.playerPressureControlExhausted = playerPressureControlExhausted;
+    input.playerFatigueProgress = playerPressureFatigue?.fatigueProgress ?? 0;
+    input.weakestTackleLimitKg = weakestFrame.weakestTackleLimitKg;
+    input.weakestTackleLimitComponent = weakestFrame.component;
+    input.weakestTackleLimitCandidates = weakestFrame.candidates;
+    input.currentStamina = fishCondition?.currentStamina;
+    input.maxStamina = fishCondition?.maxStamina ?? fishCondition?.maxPoints;
+    input.lineAngleDeg = this.#resolveLineAngleDeg(floatEntity, rodTipPosition, rodControlResult);
+    input.fishLateralContext = this.#resolveStaminaLateralContext(rodControlResult);
+    input.controlDirectionX = rodControlResult?.inputDirectionX ?? 0;
+    input.rawStaminaInputActive = this.#resolveRawStaminaInputActive(fightInput);
+    input.fishStaminaResistanceKg = this.#resolveFishStaminaResistanceKg(forceData, fishRetrieveResult);
+    input.isLineFullyExtended = !!lineState?.isFullyExtended;
+    input.fishWonRadialForceKg = fishRetrieveResult?.fishWonRadialForceKg ?? forceData?.fishWonRadialForceKg;
+    input.dragBlockedForceKg = fishRetrieveResult?.dragBlockedForceKg ?? forceData?.dragBlockedForceKg;
+    input.lineTaut = fishRetrieveResult?.lineTaut ?? forceData?.lineTaut ?? isLineTaut(lineState);
+    input.lineTautRatio = this.#resolveLineTautRatio(fishRetrieveResult, forceData, lineState);
+    input.fishBehaviorName = this.#resolveFishBehaviorName(forceData);
+    input.shouldSlipDrag = fishRetrieveResult?.shouldSlipDrag ?? forceData?.shouldSlipDrag;
+    input.hardLineLimit = !!lineState?.isFullyExtended || !!fishRetrieveResult?.tensionBlocked;
+    input.currentExhaustion = fishCondition?.currentExhaustion;
+    input.maxEndurance = fishCondition?.maxEndurance ?? fishCondition?.maxPoints;
+    input.dtSec = dtSec;
+    input.config = this.#config?.stamina?.mechanics || physics?.stamina?.mechanics || EMPTY_CONFIG;
+    // The balance frame's own record, valid until the next step (spec 192); it carries the weakest part too.
+    const frame = this.#staminaBalanceFrame.create(input);
+    this.#warnStaminaBudgetOverflow(frame);
+    return frame;
   }
 
-  #resolveFrameEnduranceProgress(fishCondition) {
-    const maxEndurance = Math.max(
-      0,
-      Number(fishCondition?.maxEndurance ?? fishCondition?.maxPoints) || 0,
-    );
-    if (maxEndurance <= 0) return 0;
-    return Math.max(
-      0,
-      Math.min(
-        1,
-        1 - (Number(fishCondition?.currentExhaustion) || 0) / maxEndurance,
-      ),
-    );
-  }
-
-  #resolveLineTautRatio({ fishRetrieveResult, forceData, lineState } = {}) {
+  #resolveLineTautRatio(fishRetrieveResult, forceData, lineState) {
     const explicit = Number(
       fishRetrieveResult?.lineTautRatio ?? forceData?.lineTautRatio,
     );
@@ -198,7 +130,7 @@ export class FightStaminaFrameBuilder {
     return normalized || "unknown";
   }
 
-  #resolveLineAngleDeg({ floatEntity, rodTipPosition, rodControlResult } = {}) {
+  #resolveLineAngleDeg(floatEntity, rodTipPosition, rodControlResult) {
     const fishPosition = floatEntity.getPosition();
     if (hasFinitePoint(fishPosition) && hasFinitePoint(rodTipPosition)) {
       const absOffsetX = Math.abs(fishPosition.x - rodTipPosition.x);
@@ -209,23 +141,22 @@ export class FightStaminaFrameBuilder {
     return Number.isFinite(existing) && existing >= 0 ? existing : 0;
   }
 
-  #resolveStaminaLateralContext({ rodControlResult } = {}) {
+  // Spec 192: the builder's own lateral context record, written in place.
+  #resolveStaminaLateralContext(rodControlResult) {
     const fishOffsetX = Number(rodControlResult?.fishOffsetX) || 0;
     const angleRatio = Math.max(
       0,
       Math.min(1, Number(rodControlResult?.angleRatio) || 0),
     );
     const absOffset = Math.abs(fishOffsetX);
-    const maxAllowedLateralOffsetPx =
-      angleRatio > 0.000001 ? absOffset / angleRatio : 0;
-    return Object.freeze({
-      fishLateralOffsetPx: fishOffsetX,
-      maxAllowedLateralOffsetPx,
-      angleRatio,
-    });
+    const context = this.#lateralContext;
+    context.fishLateralOffsetPx = fishOffsetX;
+    context.maxAllowedLateralOffsetPx = angleRatio > 0.000001 ? absOffset / angleRatio : 0;
+    context.angleRatio = angleRatio;
+    return context;
   }
 
-  #resolveRawStaminaInputActive({ fightInput } = {}) {
+  #resolveRawStaminaInputActive(fightInput) {
     const actions = fightInput?.fightActions;
     if (actions?.hold?.active === true) return true;
     if (actions?.lateralControl?.active === true) return true;
@@ -236,21 +167,16 @@ export class FightStaminaFrameBuilder {
     );
   }
 
-  #resolveFishStaminaResistanceKg({ forceData, fishRetrieveResult } = {}) {
-    const candidates = [
-      forceData?.fishCurrentStateMaxForceKg,
-      forceData?.diagnostics?.fishCurrentStateMaxForceKg,
-      forceData?.fishStateMaxForceWithoutPowerDebuffKg,
-      fishRetrieveResult?.fishOppositionKg,
-      forceData?.fishOppositionKg,
-      forceData?.totalFishForceKg,
-      forceData?.fishWeightKg,
-    ];
-    for (const candidate of candidates) {
-      const value = Number(candidate);
-      if (Number.isFinite(value) && value > 0) return value;
-    }
-    return 0;
+  // The first positive of these sources, in this order (spec 192: no candidate array per step).
+  #resolveFishStaminaResistanceKg(forceData, fishRetrieveResult) {
+    return firstPositive(forceData?.fishCurrentStateMaxForceKg) ??
+      firstPositive(forceData?.diagnostics?.fishCurrentStateMaxForceKg) ??
+      firstPositive(forceData?.fishStateMaxForceWithoutPowerDebuffKg) ??
+      firstPositive(fishRetrieveResult?.fishOppositionKg) ??
+      firstPositive(forceData?.fishOppositionKg) ??
+      firstPositive(forceData?.totalFishForceKg) ??
+      firstPositive(forceData?.fishWeightKg) ??
+      0;
   }
 
   #warnStaminaBudgetOverflow(frame) {

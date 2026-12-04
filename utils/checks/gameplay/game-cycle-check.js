@@ -1933,11 +1933,10 @@ runHookEscapeCheck();
 
 // TK-421: how much a fight step allocates — V8's sampling heap profiler (utils/testing/core/allocation_meter.js) on
 // the production fight composition (no DEV snapshot; the config adapter cached as in the game). The budgets are the
-// measured state of 2026-12-04 + 5 % (runs differ by 1–2 %): a step of the game's code allocates ~130 KB today
-// (frozen records, arrays, filter / sort in the fight stages), so the check stops the growth now and is lowered as the
-// fight is cleaned up.
+// measured state + 5 % (runs differ by 1–2 %), lowered with each stage of spec 192: ~130 KB per step at TK-421,
+// ~82 / 91 / 85 KB after stage A (TK-422: the stamina frame, the weakest part, the fish forces as producer records).
 // On failure it names the allocating functions. Silent (throws) so the reported check list stays the reference.
-const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 137000, pull: 147000, landing: 140000 };
+const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 86000, pull: 96000, landing: 89300 };
 
 function runFightAllocationCheck() {
   const recorded = checks.length;
@@ -2001,7 +2000,35 @@ function runFightAllocationCheck() {
   }
   for (const options of scenarios) run(options);
   meter.disconnect();
+  runFightRecordContractCheck(scenario);
   checks.length = recorded;
+}
+
+// Spec 192: a fight producer returns its own record, rewritten every step — and nothing keeps it across steps. The
+// weakest part is one record for every call; the DEV snapshot of a step is a copy that the next step leaves as it was
+// (a snapshot that held a producer's record would change with it).
+function runFightRecordContractCheck(scenario) {
+  const { config, equipment, fishData, cast } = scenario({ fishKg: 1, distanceMeters: 12, active: true, tackleKg: 20 });
+  const fight = createFightService({ config, rng: createRng(), hookEscapeRng: { next: () => 0.99 } });
+  fight.startFight(fishData, equipment);
+  const context = { floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+    input: { isPulling: true, retrieve: false, pointerDown: false, dragIncrease: true, pullDirection: { x: 0, y: 1 } },
+    env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true };
+  const snapshot = () => fight.getDiagnostics({ floatEntity: cast.floatEntity, boundaries: cast.bounds,
+    rodPos: cast.rodVirtualPos, screenOffset: 0, equipment });
+  for (let frame = 0; frame < 30; frame++) fight.updateFight(1000 / 30, context);
+  const weakest = fight.tensionMeter.getWeakestTackleLimitFrame();
+  if (fight.tensionMeter.getWeakestTackleLimitFrame() !== weakest) {
+    throw new Error("spec 192: the weakest tackle part is the resolver's one record, not a new one per call");
+  }
+  const first = snapshot();
+  const firstText = JSON.stringify(first);
+  for (let frame = 0; frame < 10; frame++) fight.updateFight(1000 / 30, context);
+  const later = JSON.stringify(snapshot());
+  if (later === firstText) throw new Error("spec 192: the fight moved between the snapshots");
+  if (JSON.stringify(first) !== firstText) {
+    throw new Error("spec 192: a DEV snapshot keeps a producer's record — it changed with the later steps");
+  }
 }
 
 runFightAllocationCheck();

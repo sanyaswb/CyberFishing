@@ -3,11 +3,15 @@ import { PassiveEnduranceDrainCalculator } from "./passive_endurance_drain_calcu
 import { StaminaPhaseMachine } from "./stamina_phase_machine.js";
 import { clampUnitFinite, nonNegativeOr } from "../../../../engine/math/number_normalization.js";
 
+// Spec 192: create() writes one record owned by this frame and returns it every step (no new object per step). The
+// record is valid until the next create(); a reader that keeps values longer copies them.
 export class StaminaBalanceFrame {
   #phaseMachine;
   #activeEnduranceDrainCalculator;
   #passiveEnduranceDrainCalculator;
   #elapsedMs = 0;
+  #frame = {};
+  #angleMultiplier = { lineAngleDeg: 0, angleRegenMultiplier: 1 };
 
   constructor({
     phaseMachine = new StaminaPhaseMachine(),
@@ -29,6 +33,8 @@ export class StaminaBalanceFrame {
     playerPressureControlExhausted = false,
     playerFatigueProgress = 0,
     weakestTackleLimitKg = 0,
+    weakestTackleLimitComponent = null,
+    weakestTackleLimitCandidates = null,
     currentStamina = null,
     maxStamina = null,
     lineAngleDeg = 0,
@@ -125,154 +131,152 @@ export class StaminaBalanceFrame {
       physicalAppliedReelHoldKg +
       physicalAppliedControlKg;
 
-    return Object.freeze({
-      source: "stamina_balance_frame",
-      staminaModelSource: "simplified_stamina_model",
-      staminaModelMode: "simplified",
-      phase: resolvedPhase,
-      staminaPhase: resolvedPhase,
-      framePhase: resolvedPhase,
-      nextPhase: staminaModel.nextPhase,
-      staminaMode: staminaModel.staminaMode,
-      staminaTransitionReason: staminaModel.transitionReason,
-      staminaRecoveryFromExhaustionActive:
-        staminaModel.staminaRecoveryFromExhaustionActive,
-      rawStaminaInputActive: staminaModel.rawStaminaInputActive,
-      staminaNoInputElapsedMs: staminaModel.staminaNoInputElapsedMs,
-      staminaNoInputTimeoutMs: staminaModel.staminaNoInputTimeoutMs,
-      staminaNoInputRecoveryReady: staminaModel.staminaNoInputRecoveryReady,
-      staminaRecoveryTrigger: staminaModel.staminaRecoveryTrigger,
-      staminaPhaseReturnThreshold: staminaModel.phaseReturnThreshold,
-      staminaBefore: staminaModel.staminaBefore,
-      staminaAfter: staminaModel.staminaAfter,
-      staminaDelta: staminaModel.staminaDelta,
-      frameCurrentExhaustion,
-      frameMaxEndurance,
-      frameEnduranceProgress,
-      playerIsPulling: !!playerIsPulling,
-      playerPowerIsPulling: !!playerIsPulling,
-      fishTensionKg: nonNegativeOr(fishTensionKg),
-      appliedRodHoldKg: physicalAppliedRodHoldKg,
-      appliedReelHoldKg: physicalAppliedReelHoldKg,
-      appliedControlKg: physicalAppliedControlKg,
-      controlRodHoldKg: controlExhausted ? 0 : physicalAppliedRodHoldKg,
-      controlAppliedRodHoldKg: controlExhausted ? 0 : physicalAppliedRodHoldKg,
-      controlAppliedReelHoldKg: controlExhausted ? 0 : physicalAppliedReelHoldKg,
-      controlAppliedControlKg: controlExhausted ? 0 : physicalAppliedControlKg,
-      physicalAppliedRodHoldKg,
-      physicalAppliedReelHoldKg,
-      physicalAppliedControlKg,
-      physicalAppliedPlayerPressureKg: rawAppliedPlayerPressureKg,
-      playerPressureControlExhausted: controlExhausted,
-      budgetedRodHoldKg: physicalAppliedRodHoldKg,
-      budgetedReelHoldKg: physicalAppliedReelHoldKg,
-      budgetedControlKg: physicalAppliedControlKg,
-      weakestTackleLimitKg: nonNegativeOr(weakestTackleLimitKg),
-      lineAngleDeg: staminaModel.lineAngleDeg ?? nonNegativeOr(lineAngleDeg),
-      isLineFullyExtended: !!isLineFullyExtended,
-      fishWonRadialForceKg: passiveEndurance.fishWonRadialForceKg,
-      dragBlockedForceKg: passiveEndurance.dragBlockedForceKg,
-      lineTaut: passiveEndurance.lineTaut,
-      lineTautRatio: passiveEndurance.lineTautRatio,
-      rawLineTautRatio: passiveEndurance.rawLineTautRatio,
-      fishBehaviorName: passiveEndurance.fishBehaviorName,
-      shouldSlipDrag: !!shouldSlipDrag,
-      hardLineLimit: !!hardLineLimit,
-      dtSec: dt,
-      nowMs: resolvedNowMs,
+    const frame = this.#frame;
+    frame.source = "stamina_balance_frame";
+    frame.staminaModelSource = "simplified_stamina_model";
+    frame.staminaModelMode = "simplified";
+    frame.phase = resolvedPhase;
+    frame.staminaPhase = resolvedPhase;
+    frame.framePhase = resolvedPhase;
+    frame.nextPhase = staminaModel.nextPhase;
+    frame.staminaMode = staminaModel.staminaMode;
+    frame.staminaTransitionReason = staminaModel.transitionReason;
+    frame.staminaRecoveryFromExhaustionActive = staminaModel.staminaRecoveryFromExhaustionActive;
+    frame.rawStaminaInputActive = staminaModel.rawStaminaInputActive;
+    frame.staminaNoInputElapsedMs = staminaModel.staminaNoInputElapsedMs;
+    frame.staminaNoInputTimeoutMs = staminaModel.staminaNoInputTimeoutMs;
+    frame.staminaNoInputRecoveryReady = staminaModel.staminaNoInputRecoveryReady;
+    frame.staminaRecoveryTrigger = staminaModel.staminaRecoveryTrigger;
+    frame.staminaPhaseReturnThreshold = staminaModel.phaseReturnThreshold;
+    frame.staminaBefore = staminaModel.staminaBefore;
+    frame.staminaAfter = staminaModel.staminaAfter;
+    frame.staminaDelta = staminaModel.staminaDelta;
+    frame.frameCurrentExhaustion = frameCurrentExhaustion;
+    frame.frameMaxEndurance = frameMaxEndurance;
+    frame.frameEnduranceProgress = frameEnduranceProgress;
+    frame.playerIsPulling = !!playerIsPulling;
+    frame.playerPowerIsPulling = !!playerIsPulling;
+    frame.fishTensionKg = nonNegativeOr(fishTensionKg);
+    frame.appliedRodHoldKg = physicalAppliedRodHoldKg;
+    frame.appliedReelHoldKg = physicalAppliedReelHoldKg;
+    frame.appliedControlKg = physicalAppliedControlKg;
+    frame.controlRodHoldKg = controlExhausted ? 0 : physicalAppliedRodHoldKg;
+    frame.controlAppliedRodHoldKg = controlExhausted ? 0 : physicalAppliedRodHoldKg;
+    frame.controlAppliedReelHoldKg = controlExhausted ? 0 : physicalAppliedReelHoldKg;
+    frame.controlAppliedControlKg = controlExhausted ? 0 : physicalAppliedControlKg;
+    frame.physicalAppliedRodHoldKg = physicalAppliedRodHoldKg;
+    frame.physicalAppliedReelHoldKg = physicalAppliedReelHoldKg;
+    frame.physicalAppliedControlKg = physicalAppliedControlKg;
+    frame.physicalAppliedPlayerPressureKg = rawAppliedPlayerPressureKg;
+    frame.playerPressureControlExhausted = controlExhausted;
+    frame.budgetedRodHoldKg = physicalAppliedRodHoldKg;
+    frame.budgetedReelHoldKg = physicalAppliedReelHoldKg;
+    frame.budgetedControlKg = physicalAppliedControlKg;
+    frame.weakestTackleLimitKg = nonNegativeOr(weakestTackleLimitKg);
+    frame.lineAngleDeg = staminaModel.lineAngleDeg ?? nonNegativeOr(lineAngleDeg);
+    frame.isLineFullyExtended = !!isLineFullyExtended;
+    frame.fishWonRadialForceKg = passiveEndurance.fishWonRadialForceKg;
+    frame.dragBlockedForceKg = passiveEndurance.dragBlockedForceKg;
+    frame.lineTaut = passiveEndurance.lineTaut;
+    frame.lineTautRatio = passiveEndurance.lineTautRatio;
+    frame.rawLineTautRatio = passiveEndurance.rawLineTautRatio;
+    frame.fishBehaviorName = passiveEndurance.fishBehaviorName;
+    frame.shouldSlipDrag = !!shouldSlipDrag;
+    frame.hardLineLimit = !!hardLineLimit;
+    frame.dtSec = dt;
+    frame.nowMs = resolvedNowMs;
+    frame.playerStaminaPressureKg = staminaModel.playerStaminaPressureKg;
+    frame.fishStaminaResistanceKg = staminaModel.fishStaminaResistanceKg;
+    frame.playerAdvantageRatio = staminaModel.playerAdvantageRatio;
+    frame.clampedAdvantageRatio = staminaModel.clampedAdvantageRatio;
+    frame.staminaDrainMultiplier = staminaModel.drainMultiplier;
+    frame.lateralEdgeRatio = staminaModel.lateralEdgeRatio;
+    frame.holdStaminaDrainMultiplier = staminaModel.holdDrainMultiplier;
+    frame.controlStaminaDrainMultiplier = staminaModel.controlDrainMultiplier;
+    frame.controlCenteringFactor = staminaModel.controlCenteringFactor;
+    frame.controlDirectionState = staminaModel.controlDirectionState;
+    frame.rodHoldStaminaPressureKg = staminaModel.rodHoldStaminaPressureKg;
+    frame.reelHoldStaminaPressureKg = staminaModel.reelHoldStaminaPressureKg;
+    frame.controlStaminaPressureKg = staminaModel.controlStaminaPressureKg;
+    frame.fatigueRegenMultiplier = staminaModel.fatigueRegenMultiplier;
+    frame.playerFatigueProgress = staminaModel.playerFatigueProgress;
+    frame.playerFatigueFull = staminaModel.playerFatigueFull;
+    frame.lateralStaminaWeight = staminaModel.controlDrainMultiplier;
+    frame.rawAppliedPlayerPressureKg = rawAppliedPlayerPressureKg;
+    frame.availablePlayerPressureKg = Math.max(
+      0,
+      nonNegativeOr(weakestTackleLimitKg) - nonNegativeOr(fishTensionKg),
+    );
+    frame.usedPlayerPressureKg = staminaModel.playerStaminaPressureKg;
+    frame.activeDrainRatio = staminaModel.playerAdvantageRatio;
+    frame.curvedActiveDrainRatio = staminaModel.clampedAdvantageRatio;
+    frame.activeDrainPerSecond = staminaModel.drainPerSecond;
+    frame.activeStaminaDrain = staminaModel.staminaDrain;
+    frame.passiveStaminaRegen = staminaModel.staminaRegen;
+    frame.passiveStaminaRegenPerSecond = staminaModel.regenPerSecond;
+    frame.staminaPassiveRegenPerSecond = staminaModel.regenPerSecond;
+    frame.angleRegenMultiplier = staminaModel.angleRegenMultiplier;
+    frame.staminaAngleRegenMultiplier = staminaModel.angleRegenMultiplier;
+    frame.regenDelayActive = false;
+    frame.staminaRegenDelayActive = false;
+    frame.staminaPressureThresholdKg = staminaModel.pressureThresholdKg;
+    frame.staminaPressureActive = staminaModel.pressureActive;
+    frame.netStaminaChange = netStaminaChange;
+    frame.netStaminaPerSecond = netStaminaPerSecond;
+    frame.rawNetStaminaChange = netStaminaChange;
+    frame.activeEnduranceDrainRatio = activeEndurance.activeEnduranceDrainRatio;
+    frame.enduranceActiveDrainRatio = activeEndurance.activeEnduranceDrainRatio;
+    frame.activeEnduranceDrainPerSecond = activeEndurance.activeEnduranceDrainPerSecond;
+    frame.activeEnduranceDrain = activeEndurance.activeEnduranceDrain;
+    frame.passiveEnduranceDrainRatio = passiveEndurance.passiveEnduranceDrainRatio;
+    frame.endurancePassiveDrainRatio = passiveEndurance.passiveEnduranceDrainRatio;
+    frame.passiveEnduranceDrainPerSecond = passiveEndurance.passiveEnduranceDrainPerSecond;
+    frame.passiveEnduranceDrain = passiveEndurance.passiveEnduranceDrain;
+    frame.totalEnduranceDrain = totalEnduranceDrain;
+    frame.totalEnduranceDrainPerSecond = totalEnduranceDrainPerSecond;
+    frame.enduranceTotalDrain = totalEnduranceDrain;
+    frame.enduranceTotalDrainPerSecond = totalEnduranceDrainPerSecond;
+    frame.enduranceTotalDrainRatio = enduranceTotalDrainRatio;
+    frame.enduranceFishEffortRatio = passiveEndurance.fishEffortRatio;
+    frame.enduranceResistanceRatio = passiveEndurance.resistanceRatio;
+    frame.enduranceLineTautRatio = passiveEndurance.lineTautRatio;
+    frame.enduranceBehaviorName = passiveEndurance.fishBehaviorName;
+    frame.enduranceBehaviorMultiplier = passiveEndurance.behaviorMultiplier;
+    frame.passiveDrainEnabled = false;
+    frame.passiveDrainRatio = 0;
+    frame.passiveDrainPerSecond = 0;
+    frame.passiveStaminaDrain = 0;
+    frame.totalStaminaDrain = staminaModel.staminaDrain;
+    frame.totalStaminaDrainPerSecond = staminaModel.drainPerSecond;
+    frame.angleRecoveryRatio = 0;
+    frame.angleRegenPerSecond = staminaModel.regenPerSecond;
+    frame.angleStaminaRegen = staminaModel.staminaRegen;
+    frame.allowStaminaRegenWhilePulling = false;
+    frame.regenBlockedByPull = false;
+    frame.budgetOverflowWarning = false;
+    frame.budgetOverflow = false;
+    frame.budgetScale = 1;
+    frame.activeDrain = staminaModel;
+    frame.passiveRegen = staminaModel;
+    frame.activeEndurance = activeEndurance;
+    frame.passiveEndurance = passiveEndurance;
+    frame.angleMultiplier = this.#writeAngleMultiplier(
+      staminaModel.lineAngleDeg ?? nonNegativeOr(lineAngleDeg),
+      staminaModel.angleRegenMultiplier,
+    );
+    frame.angleStressRatio = 0;
+    frame.staminaPressureRatio = staminaModel.playerAdvantageRatio;
+    // The weakest tackle part of this step (FightStaminaFrameBuilder used to add these by a spread copy).
+    frame.weakestTackleLimitComponent = weakestTackleLimitComponent;
+    frame.weakestTackleLimitCandidates = weakestTackleLimitCandidates;
+    return frame;
+  }
 
-      playerStaminaPressureKg: staminaModel.playerStaminaPressureKg,
-      fishStaminaResistanceKg: staminaModel.fishStaminaResistanceKg,
-      playerAdvantageRatio: staminaModel.playerAdvantageRatio,
-      clampedAdvantageRatio: staminaModel.clampedAdvantageRatio,
-      staminaDrainMultiplier: staminaModel.drainMultiplier,
-      lateralEdgeRatio: staminaModel.lateralEdgeRatio,
-      holdStaminaDrainMultiplier: staminaModel.holdDrainMultiplier,
-      controlStaminaDrainMultiplier: staminaModel.controlDrainMultiplier,
-      controlCenteringFactor: staminaModel.controlCenteringFactor,
-      controlDirectionState: staminaModel.controlDirectionState,
-      rodHoldStaminaPressureKg: staminaModel.rodHoldStaminaPressureKg,
-      reelHoldStaminaPressureKg: staminaModel.reelHoldStaminaPressureKg,
-      controlStaminaPressureKg: staminaModel.controlStaminaPressureKg,
-      fatigueRegenMultiplier: staminaModel.fatigueRegenMultiplier,
-      playerFatigueProgress: staminaModel.playerFatigueProgress,
-      playerFatigueFull: staminaModel.playerFatigueFull,
-
-      lateralStaminaWeight: staminaModel.controlDrainMultiplier,
-      rawAppliedPlayerPressureKg,
-      availablePlayerPressureKg: Math.max(
-        0,
-        nonNegativeOr(weakestTackleLimitKg) - nonNegativeOr(fishTensionKg),
-      ),
-      usedPlayerPressureKg: staminaModel.playerStaminaPressureKg,
-      activeDrainRatio: staminaModel.playerAdvantageRatio,
-      curvedActiveDrainRatio: staminaModel.clampedAdvantageRatio,
-      activeDrainPerSecond: staminaModel.drainPerSecond,
-      activeStaminaDrain: staminaModel.staminaDrain,
-      passiveStaminaRegen: staminaModel.staminaRegen,
-      passiveStaminaRegenPerSecond: staminaModel.regenPerSecond,
-      staminaPassiveRegenPerSecond: staminaModel.regenPerSecond,
-      angleRegenMultiplier: staminaModel.angleRegenMultiplier,
-      staminaAngleRegenMultiplier: staminaModel.angleRegenMultiplier,
-      regenDelayActive: false,
-      staminaRegenDelayActive: false,
-      staminaPressureThresholdKg: staminaModel.pressureThresholdKg,
-      staminaPressureActive: staminaModel.pressureActive,
-      netStaminaChange,
-      netStaminaPerSecond,
-      rawNetStaminaChange: netStaminaChange,
-
-      activeEnduranceDrainRatio:
-        activeEndurance.activeEnduranceDrainRatio,
-      enduranceActiveDrainRatio:
-        activeEndurance.activeEnduranceDrainRatio,
-      activeEnduranceDrainPerSecond:
-        activeEndurance.activeEnduranceDrainPerSecond,
-      activeEnduranceDrain: activeEndurance.activeEnduranceDrain,
-      passiveEnduranceDrainRatio:
-        passiveEndurance.passiveEnduranceDrainRatio,
-      endurancePassiveDrainRatio:
-        passiveEndurance.passiveEnduranceDrainRatio,
-      passiveEnduranceDrainPerSecond:
-        passiveEndurance.passiveEnduranceDrainPerSecond,
-      passiveEnduranceDrain: passiveEndurance.passiveEnduranceDrain,
-      totalEnduranceDrain,
-      totalEnduranceDrainPerSecond,
-      enduranceTotalDrain: totalEnduranceDrain,
-      enduranceTotalDrainPerSecond: totalEnduranceDrainPerSecond,
-      enduranceTotalDrainRatio,
-      enduranceFishEffortRatio: passiveEndurance.fishEffortRatio,
-      enduranceResistanceRatio: passiveEndurance.resistanceRatio,
-      enduranceLineTautRatio: passiveEndurance.lineTautRatio,
-      enduranceBehaviorName: passiveEndurance.fishBehaviorName,
-      enduranceBehaviorMultiplier: passiveEndurance.behaviorMultiplier,
-
-      passiveDrainEnabled: false,
-      passiveDrainRatio: 0,
-      passiveDrainPerSecond: 0,
-      passiveStaminaDrain: 0,
-      totalStaminaDrain: staminaModel.staminaDrain,
-      totalStaminaDrainPerSecond: staminaModel.drainPerSecond,
-      angleRecoveryRatio: 0,
-      angleRegenPerSecond: staminaModel.regenPerSecond,
-      angleStaminaRegen: staminaModel.staminaRegen,
-      allowStaminaRegenWhilePulling: false,
-      regenBlockedByPull: false,
-
-      budgetOverflowWarning: false,
-      budgetOverflow: false,
-      budgetScale: 1,
-      activeDrain: staminaModel,
-      passiveRegen: staminaModel,
-      activeEndurance,
-      passiveEndurance,
-      angleMultiplier: {
-        lineAngleDeg: staminaModel.lineAngleDeg ?? nonNegativeOr(lineAngleDeg),
-        angleRegenMultiplier: staminaModel.angleRegenMultiplier,
-      },
-      angleStressRatio: 0,
-      staminaPressureRatio: staminaModel.playerAdvantageRatio,
-    });
+  #writeAngleMultiplier(lineAngleDeg, angleRegenMultiplier) {
+    const target = this.#angleMultiplier;
+    target.lineAngleDeg = lineAngleDeg;
+    target.angleRegenMultiplier = angleRegenMultiplier;
+    return target;
   }
 
   #resolveNowMs({ nowMs, dtSec }) {

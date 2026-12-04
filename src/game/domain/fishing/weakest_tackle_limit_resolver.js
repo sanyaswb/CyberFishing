@@ -1,44 +1,46 @@
 import { positiveFinite } from "../../../engine/math/number_normalization.js";
 
+// The weakest tackle part: rod, line, leader, hook and (with a reel) reel by their effective limits; parts without a
+// finite positive limit do not count; none left — the fallback 1 kg. Spec 192: it runs several times per fight step,
+// so it allocates nothing — one candidate record per part, one list of the active ones (sorted ascending, stable, as
+// Array#sort was) and one result, all written in place and valid until the next resolve().
 export class WeakestTackleLimitResolver {
-  resolve({
-    rod = null,
-    reel = null,
-    lineSystem = null,
-    leader = null,
-    hook = null,
-  } = {}) {
-    const candidates = [
-      this.#candidate("rod", this.#itemLimit(rod)),
-      this.#candidate("line", this.#lineLimit(lineSystem)),
-      this.#candidate("leader", this.#itemLimit(leader, Infinity)),
-      this.#candidate("hook", this.#itemLimit(hook, Infinity)),
-    ];
+  #rod = { component: "rod", maxLoadKg: 0 };
+  #line = { component: "line", maxLoadKg: 0 };
+  #leader = { component: "leader", maxLoadKg: 0 };
+  #hook = { component: "hook", maxLoadKg: 0 };
+  #reel = { component: "reel", maxLoadKg: 0 };
+  #active = [];
+  #result = { weakestTackleLimitKg: 1, component: "fallback", candidates: this.#active };
 
-    if (reel?.hasReel?.() === true) {
-      candidates.push(this.#candidate("reel", this.#itemLimit(reel, Infinity)));
-    }
+  resolve(rod, reel, lineSystem, leader, hook) {
+    const active = this.#active;
+    active.length = 0;
+    this.#add(this.#rod, this.#itemLimit(rod));
+    this.#add(this.#line, this.#lineLimit(lineSystem));
+    this.#add(this.#leader, this.#itemLimit(leader, Infinity));
+    this.#add(this.#hook, this.#itemLimit(hook, Infinity));
+    if (reel?.hasReel?.() === true) this.#add(this.#reel, this.#itemLimit(reel, Infinity));
 
-    const activeCandidates = candidates
-      .filter((candidate) => candidate.maxLoadKg > 0)
-      .sort((a, b) => a.maxLoadKg - b.maxLoadKg);
-    const weakest = activeCandidates[0] || {
-      component: "fallback",
-      maxLoadKg: 1,
-    };
-
-    return Object.freeze({
-      weakestTackleLimitKg: weakest.maxLoadKg,
-      component: weakest.component,
-      candidates: Object.freeze(activeCandidates),
-    });
+    const result = this.#result;
+    const weakest = active.length > 0 ? active[0] : null;
+    result.weakestTackleLimitKg = weakest ? weakest.maxLoadKg : 1;
+    result.component = weakest ? weakest.component : "fallback";
+    return result;
   }
 
-  #candidate(component, maxLoadKg) {
-    return Object.freeze({
-      component,
-      maxLoadKg: positiveFinite(maxLoadKg),
-    });
+  // Inserts the part in ascending order of its limit after the parts with an equal limit (a stable sort).
+  #add(candidate, maxLoadKg) {
+    candidate.maxLoadKg = positiveFinite(maxLoadKg);
+    if (!(candidate.maxLoadKg > 0)) return;
+    const active = this.#active;
+    let index = active.length;
+    active.push(candidate);
+    while (index > 0 && active[index - 1].maxLoadKg > candidate.maxLoadKg) {
+      active[index] = active[index - 1];
+      index -= 1;
+    }
+    active[index] = candidate;
   }
 
   #lineLimit(lineSystem) {
