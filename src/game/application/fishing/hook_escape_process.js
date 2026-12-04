@@ -20,8 +20,9 @@ export class HookEscapeProcess {
   // rng: SeededRng of the hook escape stream; physicsConfig: FightPhysicsConfigAdapter; devFlags: the DEV flag port.
   constructor({ rng, physicsConfig, devFlags }) {
     if (typeof rng?.next !== "function") throw new TypeError("HookEscapeProcess requires rng.next");
-    if (typeof physicsConfig?.getHookEscapeConfig !== "function") {
-      throw new TypeError("HookEscapeProcess requires physicsConfig.getHookEscapeConfig");
+    if (typeof physicsConfig?.getHookEscapeConfig !== "function" ||
+      typeof physicsConfig?.getHookEscapeCheckIntervalSec !== "function") {
+      throw new TypeError("HookEscapeProcess requires physicsConfig.getHookEscapeConfig and getHookEscapeCheckIntervalSec");
     }
     if (typeof devFlags?.isEnabled !== "function") throw new TypeError("HookEscapeProcess requires devFlags.isEnabled");
     this.#rng = rng;
@@ -59,13 +60,14 @@ export class HookEscapeProcess {
     const idle = control.pullHeld !== true || control.slackLine === true;
     this.#idleSec = idle ? this.#idleSec + stepSec : 0;
     this.#diagnostics.idleSec = this.#idleSec;
-    const config = this.#physicsConfig.getHookEscapeConfig();
-    const intervalSec = Math.max(0.001, Number(config.checkIntervalSec) || 1);
+    // TK-420.1: only the interval every step; the config record is built once per roll (no per-frame allocation).
+    const intervalSec = Math.max(0.001, this.#physicsConfig.getHookEscapeCheckIntervalSec());
     this.#timerSec += stepSec;
     // TIME_EPSILON_SEC: 20 steps of 0.05 s add up to 0.99999…, still the 1 s roll.
     if (this.#timerSec + TIME_EPSILON_SEC < intervalSec) return false;
     // One roll per step: a long step (a hidden tab) does not roll several times at once.
     this.#timerSec = Math.max(0, Math.min(this.#timerSec - intervalSec, intervalSec));
+    const config = this.#physicsConfig.getHookEscapeConfig();
     const chance = this.#calculator.calculate({
       idleSec: this.#idleSec,
       tensionKg,

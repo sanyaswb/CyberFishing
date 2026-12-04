@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.99 - Review before the push: the hook escape builds no object per frame (TK-420.1)
+
+- The hook escape reads only its check interval every fight frame and its full settings once per roll, so a fight allocates nothing new for it each frame. The game plays exactly as before.
+
 ## v0.52.98 - Fight: the fish can come off the hook (spec 191, TK-420)
 
 - Every second of a fight the fish may shake the hook loose: after 5 s without a pull (or on a slack line) with a 10 % chance per second, and whenever the tension is above the weakest tackle part (1 % plus 1 % for every 10 % over). A fish heavier than the hook's limit escapes more often, a better hook less often (quality 10: × 0.3). The fight then ends with «FISH ESCAPED» and the bait is lost. No escapes while landing.
@@ -44,8 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - A fish that swims toward the rod faster than the reel winds leaves the line slack: while the rod is not held, a slack line carries no tension and puts no stress on the tackle, and the reel winds the slack in. Holding the rod keeps the line taut as before.
 - The drag gives line when the fish pulls harder than the drag is set, also while the rod is held; before, a held drag stopped a fish pulling up to twice its setting.
-
-## v0.52.89 - Review before the push: lightning draws no hidden quads, one way to read weather values (TK-406.3, TK-405.1, TK-408.1)
-
-- The lightning no longer makes the GPU draw hundreds of invisible quads during a strike.
-- dev.html «ПОГОДА»: the fields at a slider's level and the links read their values without building a record on every live update; the weather import applies a file exactly as apply:weather does; apply:weather names a broken file's own reason first.

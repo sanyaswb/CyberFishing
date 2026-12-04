@@ -517,7 +517,12 @@ export class FightPhysicsConfigAdapter {
     };
   }
 
-  // Spec 191: the hook escape rolls (idle, overload, hook quality).
+  // Spec 191 (TK-420.1): the roll interval alone — read every fight step without building the config record.
+  getHookEscapeCheckIntervalSec() {
+    return firstFinite(this.#physics().fight?.hookEscape?.checkIntervalSec, 1);
+  }
+
+  // Spec 191: the hook escape rolls (idle, overload, hook quality); read once per roll.
   getHookEscapeConfig() {
     const config = this.#physics().fight?.hookEscape || {};
     return {

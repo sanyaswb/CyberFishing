@@ -1862,6 +1862,25 @@ function runHookEscapeCheck() {
   };
   const idle = sequence(createDevFlags())(false, 200);
   if (idle.escapedAt !== 100) throw new Error("TK-420: idle escapes at the 5 s roll, step " + idle.escapedAt);
+
+  // TK-420.1: the config record is built once per roll, not every fight step (no per-frame allocation).
+  const real = config.fightPhysicsConfig;
+  let configReads = 0;
+  const countingConfig = {
+    getMaxDtMs: () => real.getMaxDtMs(),
+    getHookEscapeCheckIntervalSec: () => real.getHookEscapeCheckIntervalSec(),
+    getHookEscapeConfig: () => {
+      configReads += 1;
+      return real.getHookEscapeConfig();
+    },
+  };
+  const counted = new Process({ rng: { next: () => 0.99 }, physicsConfig: countingConfig, devFlags: createDevFlags() });
+  counted.reset();
+  for (let step = 0; step < 200; step++) {
+    counted.update({ dtMs: 50, control: { pullHeld: false, slackLine: false }, landingActive: false, tensionKg: 1,
+      weakestLimitKg: 2, fishWeightKg: 1, hook });
+  }
+  if (configReads !== 10) throw new Error("TK-420.1: 200 steps of 50 ms read the config once per roll (10), not " + configReads);
   const pulling = sequence(createDevFlags())(true, 400);
   if (pulling.escapedAt !== null || pulling.process.getDiagnostics().rolls !== 0) {
     throw new Error("TK-420: a pull on a taut line rolls nothing");

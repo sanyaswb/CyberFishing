@@ -96,11 +96,6 @@ export class FightService {
     this.#hookEscape.reset();
   }
 
-  // Spec 191: the hook escape's idle time and last roll (DEV diagnostics, checks).
-  getHookEscapeDiagnostics() {
-    return this.#hookEscape.getDiagnostics();
-  }
-
   syncEquipment(equipment) {
     if (!this.#tensionMeter || !this.#staminaController)
       return;
