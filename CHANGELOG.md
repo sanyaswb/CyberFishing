@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.106 - Fight overlay: anchor sector and line radius to base rod position and highlight clamped state (TK-426)
+
+- Fixed the fight sector and line-radius overlay sliding with the rod's visual sideways offset during a fight: `FightAreaRenderFrameBuilder` now uses `getBaseRodVirtualPos`, matching the stationary physical boundary.
+- Forwarded `poleFightSectorClamped` from `FightPhysicsOrchestrator` through the fight frame to the 2D/WebGL renderers so the clamped sector highlight works when the fish hits the sector edge.
+
 ## v0.52.105 - Fight: rod stroke tracks lateral control and pole virtual reel recovery (TK-425)
 
 - Fixed a rod stroke accounting gap: `FightPhysicsOrchestrator` now records the full player-step distance (`beforePull → afterControl`, including lateral rod control) instead of stopping before `rodControl`, so sideways steering on a pole rod without a reel no longer drifts toward `max_distance_reached` before the catch zone.
@@ -43,7 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - If the line hung slack when the fish bit, the fight now starts with that slack: the fish runs without tension at first and the reel takes the line up. Before, the strike pulled the line taut at once.
 - On the development page «Провис ліски переходить у бій» in DevTools «Конфіг» switches back to the old taut start.
-
-## v0.52.96 - Fight HUD: the tension bar keeps up (TK-419)
-
-- The tension bar now reaches a new value in about a quarter of a second instead of almost a second, so a fish's jerk or an overload shows right away; it still moves smoothly.

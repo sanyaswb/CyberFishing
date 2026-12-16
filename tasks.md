@@ -20,6 +20,22 @@
 
 ## Задачі в роботі
 
+- [x] **TK-426 — відображення сектора бою й радіусу ліски: нерухомий базовий центр і підсвічування межі** (v0.52.106; власник,
+      2026-12-16: «розібратися з областю обмеження руху під час fighting … так»).
+      - Знайдено: 1) у бою фізика (`FishingForceService`) будує сектор від нерухомого `getBaseRodVirtualPos(bounds)`,
+        а рендер (`FightAreaRenderFrameBuilder`) — від `getRodScreenX()`, який у бою додає візуальне зміщення вудки
+        `rodVisualOffsetSystem`, тож намальована область «їздила» за вудкою повз реальну фізичну межу;
+        2) `FightAreaRenderFrameBuilder` хардкодив `poleFightSectorClamped = false`, а `FightPhysicsOrchestrator`
+        не передавав `poleFightSectorClamped` у `fightFrame`, тож підсвічування торкання межі ніколи не вмикалось.
+      - Зміна: `FightAreaRenderFrameBuilder` приймає `getBaseRodVirtualPos` (передано в `game_render_composition.js`)
+        і читає `debug?.poleFightSectorClamped === true`; `FightPhysicsOrchestrator.#writeFightFrame` пише
+        `poleFightSectorClamped` (із `inspect`, `fightMovementFrame` та блокувань руху гравця `"pole_fight_sector"`).
+      - Перевірка: `water-metric-check.js` (нова перевірка нерухомого базового центру та `sectorClamped` падає на
+        старому коді), повний `npm run check`.
+      - [ ] **Перевірка власника TK-426:** у `dev.html` увімкнути показ сектора бою й радіусу ліски, у бою поводити
+            вудкою вліво-вправо — намальований сектор і коло ліски лишаються нерухомими на березі й точно збігаються
+            з межею руху риби; коли риба впирається в межу сектора — контур підсвічується. Візуально агентом не перевірялося.
+
 - [x] **TK-425 — хід вудки враховує бічний контроль (`rodControl`) та віртуальну котушку махової в GOD MODE** (v0.52.105; власник,
       2026-12-16: «це явна прогалина як її виправити? … приступай до цієї задачі TK»; `docs/gameplay_backlog.md` G-158).
       - Знайдено: у `FightPhysicsOrchestrator.step()` стадія `update_rod_stroke_distance` порівнювала

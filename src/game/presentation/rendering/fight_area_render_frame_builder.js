@@ -7,12 +7,14 @@ export class FightAreaRenderFrameBuilder {
   #config;
   #canvasMetrics;
   #getRodScreenX;
+  #getBaseRodVirtualPos;
   #landingAreaBuilder;
   #sectorGeometry;
   #screenA = new Vector2(0, 0);
   #virtual = new Vector2(0, 0);
   #plane = new Vector2(0, 0);
   #origin = { x: 0, y: 0 };
+  #baseBounds = { bottom: 0 };
   #landingContext = {
     target: null,
     bottom: 0,
@@ -39,6 +41,7 @@ export class FightAreaRenderFrameBuilder {
     config,
     canvasMetrics,
     getRodScreenX,
+    getBaseRodVirtualPos = null,
     landingAreaBuilder,
     sectorGeometry,
   }) {
@@ -60,6 +63,7 @@ export class FightAreaRenderFrameBuilder {
     this.#config = config;
     this.#canvasMetrics = canvasMetrics;
     this.#getRodScreenX = getRodScreenX;
+    this.#getBaseRodVirtualPos = typeof getBaseRodVirtualPos === "function" ? getBaseRodVirtualPos : null;
     this.#landingAreaBuilder = landingAreaBuilder;
     this.#sectorGeometry = sectorGeometry;
   }
@@ -181,15 +185,26 @@ export class FightAreaRenderFrameBuilder {
     const fightRadius = debug?.poleFightSectorActive === true ? Number(debug.poleFightSectorLimitRadiusPx) : 0;
     const fighting = fightRadius > 0;
     if (!fighting && (!floatPosition || state === "playing")) return null;
-    const rodScreenX = Number(this.#getRodScreenX());
-    const origin = this.#projector.screenToVirtual(
-      Number.isFinite(rodScreenX)
-        ? rodScreenX
-        : this.#canvasMetrics.width / 2,
-      0,
-      this.#screenA,
-    );
-    this.#metric.toBasePlane(origin.x, bottom, this.#origin);
+    // TK-426: match physics (FishingForceService uses getBaseRodVirtualPos), so lateral visual rod offset in fight
+    // does not slide the drawn sector and line radius away from the real physical boundary.
+    let originVirtualX;
+    if (this.#getBaseRodVirtualPos) {
+      this.#baseBounds.bottom = bottom;
+      const basePos = this.#getBaseRodVirtualPos(this.#baseBounds);
+      originVirtualX = Number(basePos?.x);
+    }
+    if (!Number.isFinite(originVirtualX)) {
+      const rodScreenX = Number(this.#getRodScreenX());
+      const origin = this.#projector.screenToVirtual(
+        Number.isFinite(rodScreenX)
+          ? rodScreenX
+          : this.#canvasMetrics.width / 2,
+        0,
+        this.#screenA,
+      );
+      originVirtualX = origin.x;
+    }
+    this.#metric.toBasePlane(originVirtualX, bottom, this.#origin);
     let limitRadius = fightRadius;
     if (!fighting) {
       const floatPlane = this.#metric.toBasePlane(floatPosition.x, floatPosition.y, this.#plane);
@@ -225,7 +240,7 @@ export class FightAreaRenderFrameBuilder {
       geometry.rightBoundaryRadiusIntersectionX;
     frame.poleFightSectorRightBoundaryRadiusIntersectionY =
       geometry.rightBoundaryRadiusIntersectionY;
-    frame.poleFightSectorClamped = false;
+    frame.poleFightSectorClamped = debug?.poleFightSectorClamped === true;
     return frame;
   }
 

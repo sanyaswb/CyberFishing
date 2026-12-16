@@ -437,7 +437,7 @@ export class FightDiagnosticsSnapshotBuilder {
       poleFightSectorActive:
         frame.poleFightSectorActive,
       poleFightSectorClamped:
-        poleFightSectorFrame?.clamped === true,
+        frame.poleFightSectorClamped,
       poleFightSectorSide:
         poleFightSectorFrame?.side || "none",
       poleFightSectorAngleDeg:

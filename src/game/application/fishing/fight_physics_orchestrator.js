@@ -798,6 +798,7 @@ export class FightPhysicsOrchestrator {
     hardLineLimit,
     rodPullDisplay,
     rodPullResult,
+    rodPullMovementBlockReason,
     rodControlResult,
     rodControlMovementBlockReason,
     fishRetrieveResult,
@@ -848,6 +849,11 @@ export class FightPhysicsOrchestrator {
     frame.playerPressureFatigueSourceMode = playerPressureFatigue?.sourceMode || "reel_hold_session";
     frame.playerPressureFatigueState = playerPressureFatigue?.stateName || "idle";
     frame.poleFightSectorActive = poleFightSectorFrame?.active === true;
+    frame.poleFightSectorClamped =
+      poleFightSectorFrame?.clamped === true ||
+      forceData?.fightMovementFrame?.poleFightSectorClamped === true ||
+      rodPullMovementBlockReason === "pole_fight_sector" ||
+      rodControlMovementBlockReason === "pole_fight_sector";
     frame.poleFightSectorLimitRadiusPx = Math.max(0, Number(poleFightSectorFrame?.limitRadiusPx) || 0);
     frame.rawTensionKg = tensionResult.rawTensionKg;
     frame.rodSideReliefKg = tensionResult.rodSideReliefKg;

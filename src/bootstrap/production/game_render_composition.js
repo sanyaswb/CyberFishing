@@ -306,6 +306,7 @@ export class GameRenderComposition {
       config,
       canvasMetrics,
       getRodScreenX: appPorts.getRodScreenX,
+      getBaseRodVirtualPos: appPorts.getBaseRodVirtualPos,
       landingAreaBuilder: new LandingAreaRenderFrameBuilder({
         projector: runtime.projector,
         getWaterMetric: appPorts.getWaterMetric,

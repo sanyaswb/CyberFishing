@@ -575,6 +575,22 @@ function checkFightSectorDuringFight() {
     "the fight sector and line radius have finite points while a fish is on");
   assert(line.every(point => Math.abs(Math.hypot(point.x - 500, point.y - 1000) - 300) < 1e-6),
     "their radius is the fight frame's released line (300 px), round the rod on the shore");
+
+  // TK-426: with getBaseRodVirtualPos provided, lateral visual rod offset (getRodScreenX = 640) does not move the
+  // drawn sector/radius away from the physical base anchor (500), and poleFightSectorClamped reaches target.sectorClamped.
+  const anchoredBuilder = new FightAreaRenderFrameBuilder({ projector, getWaterMetric: () => metric, config,
+    canvasMetrics: { width: 1000, height: 1000 }, getRodScreenX: () => 640,
+    getBaseRodVirtualPos: () => ({ x: 500, y: 1000 }),
+    landingAreaBuilder: { buildInto() {} }, sectorGeometry: new PoleFightSectorGeometry() });
+  const anchoredTarget = { visible: false, sectorPoints: new ReusableRenderList("sector"), lineRadiusPoints: new ReusableRenderList("line") };
+  anchoredBuilder.buildInto({ target: anchoredTarget, clipRegions: null, state: "playing", bottom: 1000,
+    fightDebug: { poleFightSectorActive: true, poleFightSectorLimitRadiusPx: 300, poleFightSectorClamped: true },
+    equipment: {}, floatVirtualPosition: { x: 520, y: 760 } });
+  const anchoredLine = points(anchoredTarget.lineRadiusPoints);
+  assert(anchoredLine.every(point => Math.abs(Math.hypot(point.x - 500, point.y - 1000) - 300) < 1e-6),
+    "TK-426: fight sector and line radius stay anchored at base rod pos (500), ignoring visual rod offset (640)");
+  assert(anchoredTarget.sectorClamped === true,
+    "TK-426: fight sector forwards poleFightSectorClamped to the render target");
 }
 
 function checkLineRadiusOverlayOutsideFight() {
