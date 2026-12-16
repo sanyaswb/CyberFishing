@@ -377,6 +377,7 @@ function runSimplifiedStaminaChecks() {
   assertApprox(edgeControl.holdDrainMultiplier, 0.1, 0.000001, "edge fish gives low hold stamina multiplier");
   assertApprox(edgeControl.controlDrainMultiplier, 1, 0.000001, "edge fish gives full control stamina multiplier");
   assert(edgeControl.controlDirectionState === "centering", "control toward center is marked centering");
+  const edgeControlPressureKg = edgeControl.controlStaminaPressureKg;
 
   const wrongControl = machine.createFrame({
     phase: "stamina",
@@ -390,7 +391,7 @@ function runSimplifiedStaminaChecks() {
     config: mechanics,
   });
   assert(wrongControl.controlDirectionState === "wrong", "control away from center is marked wrong");
-  assert(wrongControl.controlStaminaPressureKg < edgeControl.controlStaminaPressureKg, "wrong control has lower stamina pressure than centering control");
+  assert(wrongControl.controlStaminaPressureKg < edgeControlPressureKg, "wrong control has lower stamina pressure than centering control");
 
   const noPressureStamina = machine.createFrame({
     phase: "stamina",
@@ -1933,11 +1934,12 @@ runHookEscapeCheck();
 
 // TK-421: how much a fight step allocates — V8's sampling heap profiler (utils/testing/core/allocation_meter.js) on
 // the production fight composition (no DEV snapshot; the config adapter cached as in the game). The budgets are the
-// measured state + 5 % (runs differ by 1–2 %), lowered with each stage of spec 192: ~130 KB per step at TK-421,
-// ~82 / 91 / 85 KB after stage A (TK-422), ~33 / 36 / 34 KB after stage B (TK-423: orchestrator, pipeline, line,
-// pole sector, motion, rod pull/control, retrieve, drag, pressure/fatigue, stress as producer records).
+// measured state + 5–6 % (runs differ by 1–2 %), lowered with each stage of spec 192: ~130 KB per step at TK-421,
+// ~82 / 91 / 85 KB after stage A (TK-422), ~33 / 36 / 34 KB after stage B (TK-423), ~13.3 / 15.6 / 12.4 KB after
+// stage C (TK-424: remaining resolvers, stamina calculators, input composer, fish behavior, catch/force services;
+// what remains is V8 float64 HeapNumber boxing across ~45 modules, no per-step JS objects).
 // On failure it names the allocating functions. Silent (throws) so the reported check list stays the reference.
-const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 35000, pull: 38300, landing: 35700 };
+const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 14800, pull: 17400, landing: 13900 };
 
 function runFightAllocationCheck() {
   const recorded = checks.length;
@@ -2043,6 +2045,18 @@ function runFightRecordContractCheck(scenario) {
   const stressRec = stressAcc.update({ effectiveTensionKg: 2, mainTackleLimitKg: 4, dtSec: 0.033 });
   if (stressAcc.update({ effectiveTensionKg: 2, mainTackleLimitKg: 4, dtSec: 0.033 }) !== stressRec) {
     throw new Error("spec 192: TackleStressAccumulator.update() returns its own record, not a new one per call");
+  }
+  const FailureSel = domainClass("TackleFailureSelector", "src/game/domain/fishing/tackle_failure_selector.js");
+  const failureSel = new FailureSel();
+  const failureRec = failureSel.select({ lineMaxLoadKg: 4, rodMaxLoadKg: 5 });
+  if (failureSel.select({ lineMaxLoadKg: 4, rodMaxLoadKg: 5 }) !== failureRec) {
+    throw new Error("spec 192: TackleFailureSelector.select() returns its own record, not a new one per call");
+  }
+  const TensionCalc = domainClass("LineTensionCalculator", "src/game/domain/fishing/line_tension_calculator.js");
+  const tensionCalc = new TensionCalc();
+  const tensionRec = tensionCalc.calculate({ totalTensionKg: 3, dragLimitKg: 5, lineHasReserve: true });
+  if (tensionCalc.calculate({ totalTensionKg: 3, dragLimitKg: 5, lineHasReserve: true }) !== tensionRec) {
+    throw new Error("spec 192: LineTensionCalculator.calculate() returns its own record, not a new one per call");
   }
   const first = snapshot();
   const firstText = JSON.stringify(first);

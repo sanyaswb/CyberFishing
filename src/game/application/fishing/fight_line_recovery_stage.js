@@ -20,6 +20,56 @@ export class FightLineRecoveryStage {
   #physicsConfig;
   #recoverableLineCalculator;
   #lineConstraint;
+  // Spec 192: producer-owned stage records and scratch inputs, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #recoverLineIn = {
+    dtSec: 0,
+    lineSystem: null,
+    reel: null,
+    tensionKg: 0,
+    inputRecover: false,
+    loadLimitKg: null,
+    maxRecoverMeters: null,
+  };
+  #recoverStrokeIn = {
+    dtSec: 0,
+    lineSystem: null,
+    reel: null,
+    tensionKg: 0,
+    blockedReason: null,
+    playerHoldActive: false,
+    strokeWonMeters: 0,
+    slackMeters: 0,
+    fishDistanceMeters: 0,
+  };
+  #recoveryLoad = { tensionKg: 0, blockedReason: null };
+  #holdRecoverIn = {
+    dtMs: 0,
+    config: null,
+    hasReel: false,
+    playerHoldActive: false,
+    rodPullActive: false,
+    strokeRatio: 0,
+    rawTensionKg: 0,
+    dragLimitKg: 0,
+    dragLocked: false,
+    shouldSlipDrag: false,
+    reelMaxLoadKg: 0,
+    retrieveSpeedMetersPerSecond: 0,
+    lineRecoverableMeters: 0,
+    physics: null,
+  };
+  #releaseIn = { dragRatio: 0, shouldSlip: false, slipReleaseRatio: 0, creepReleaseRatio: 0 };
+  #lineConstraintIn = { lineState: null, dragContext: null, fishRetrieveResult: null, payoutResult: null };
+  #recoverableIn = { releasedMeters: 0, fishDistanceMeters: 0 };
+  #lineLimitResult = {
+    releaseResult: null,
+    constraintResult: null,
+    lineState: null,
+    lineConstraintState: null,
+    hardLineLimit: false,
+    finalRecoverableLineMeters: 0,
+  };
 
   constructor({ physicsConfig, recoverableLineCalculator, lineConstraint }) {
     this.#physicsConfig = physicsConfig;
@@ -37,15 +87,15 @@ export class FightLineRecoveryStage {
     loadLimitKg = null,
     maxRecoverMeters = null,
   }) {
-    return reelSystem.recoverLineCredit({
-      dtSec,
-      lineSystem,
-      reel,
-      tensionKg,
-      inputRecover: isRecoverMode,
-      loadLimitKg,
-      maxRecoverMeters,
-    });
+    const rIn = this.#recoverLineIn;
+    rIn.dtSec = dtSec;
+    rIn.lineSystem = lineSystem;
+    rIn.reel = reel;
+    rIn.tensionKg = tensionKg;
+    rIn.inputRecover = isRecoverMode;
+    rIn.loadLimitKg = loadLimitKg;
+    rIn.maxRecoverMeters = maxRecoverMeters;
+    return reelSystem.recoverLineCredit(rIn);
   }
 
   recoverRodStrokeCredit({
@@ -73,32 +123,28 @@ export class FightLineRecoveryStage {
       };
     }
 
-    return reelSystem.recoverRodStrokeCredit({
-      dtSec,
-      lineSystem,
-      reel,
-      tensionKg,
-      blockedReason,
-      playerHoldActive,
-      strokeWonMeters,
-      slackMeters,
-      fishDistanceMeters,
-    });
+    const rsIn = this.#recoverStrokeIn;
+    rsIn.dtSec = dtSec;
+    rsIn.lineSystem = lineSystem;
+    rsIn.reel = reel;
+    rsIn.tensionKg = tensionKg;
+    rsIn.blockedReason = blockedReason;
+    rsIn.playerHoldActive = playerHoldActive;
+    rsIn.strokeWonMeters = strokeWonMeters;
+    rsIn.slackMeters = slackMeters;
+    rsIn.fishDistanceMeters = fishDistanceMeters;
+    return reelSystem.recoverRodStrokeCredit(rsIn);
   }
 
   resolveReelRecoveryLoad({ tensionResult, dragContext }) {
     const rawLoadKg = Math.max(0, Number(tensionResult?.rawTensionKg) || 0);
     const dragLimitKg = Math.max(0, Number(dragContext?.effectiveDragLimitKg) || 0);
-    if (!dragContext?.dragLocked && rawLoadKg > dragLimitKg + 0.001) {
-      return {
-        tensionKg: rawLoadKg,
-        blockedReason: "raw_load_above_drag_limit",
-      };
-    }
-    return {
-      tensionKg: rawLoadKg,
-      blockedReason: null,
-    };
+    const out = this.#recoveryLoad;
+    out.tensionKg = rawLoadKg;
+    out.blockedReason = !dragContext?.dragLocked && rawLoadKg > dragLimitKg + 0.001
+      ? "raw_load_above_drag_limit"
+      : null;
+    return out;
   }
 
   updateHoldReelRecovery({
@@ -115,7 +161,7 @@ export class FightLineRecoveryStage {
     const reelHoldConfig =
       this.#physicsConfig.getReelHoldConfig() ||
       this.#physicsConfig.getReelConfig() ||
-      {};
+      this.#emptyObject;
     const lineRecoverableMeters = Math.max(
       0,
       Number(lineState?.recoverableLineMeters) ||
@@ -124,30 +170,26 @@ export class FightLineRecoveryStage {
           (Number(lineState?.distanceMeters) || 0)
         ),
     );
-
     const rodStrokeRatio = Math.max(
       0,
       Math.min(1, Number(rodPullResult?.rodStrokeRatio) || 0),
     );
-    this.#holdReelRecoverState = this.#reelHoldRecoverySystem.update({
-      dtMs,
-      config: reelHoldConfig,
-      hasReel,
-      playerHoldActive: isPullMode,
-      rodPullActive: rodPullResult?.active,
-      strokeRatio: rodStrokeRatio,
-      rawTensionKg: tensionPreview?.rawTensionKg,
-      dragLimitKg: dragContext?.effectiveDragLimitKg,
-      dragLocked: dragContext?.dragLocked,
-      shouldSlipDrag: tensionPreview?.shouldSlipDrag,
-      reelMaxLoadKg:
-        reel.getEffectiveMaxLoadKg() ??
-        reel.getMaxLoadKg() ??
-        0,
-      retrieveSpeedMetersPerSecond: reel.getRetrieveSpeedMetersPerSec() ?? 0,
-      lineRecoverableMeters,
-      physics,
-    });
+    const hrIn = this.#holdRecoverIn;
+    hrIn.dtMs = dtMs;
+    hrIn.config = reelHoldConfig;
+    hrIn.hasReel = hasReel;
+    hrIn.playerHoldActive = isPullMode;
+    hrIn.rodPullActive = rodPullResult?.active;
+    hrIn.strokeRatio = rodStrokeRatio;
+    hrIn.rawTensionKg = tensionPreview?.rawTensionKg;
+    hrIn.dragLimitKg = dragContext?.effectiveDragLimitKg;
+    hrIn.dragLocked = dragContext?.dragLocked;
+    hrIn.shouldSlipDrag = tensionPreview?.shouldSlipDrag;
+    hrIn.reelMaxLoadKg = reel.getEffectiveMaxLoadKg() ?? reel.getMaxLoadKg() ?? 0;
+    hrIn.retrieveSpeedMetersPerSecond = reel.getRetrieveSpeedMetersPerSec() ?? 0;
+    hrIn.lineRecoverableMeters = lineRecoverableMeters;
+    hrIn.physics = physics;
+    this.#holdReelRecoverState = this.#reelHoldRecoverySystem.update(hrIn);
     this.#holdReelRecoverState.source = "reel_hold_recovery";
     return this.#holdReelRecoverState;
   }
@@ -163,48 +205,45 @@ export class FightLineRecoveryStage {
     velocity,
     hardLineLimitBeforeRelease,
   }) {
-    lineSystem.updateDistance(floatEntity.getPosition(), rodTipPosition);
-    const releaseResult = lineSystem.releaseForDistance({
-      dragRatio: dragSystem.value,
-      shouldSlip: tensionResult.shouldSlipDrag,
-      slipReleaseRatio: tensionResult.shouldSlipDrag ? 1 : 0,
-      creepReleaseRatio:
-        this.#physicsConfig?.getReelDragConfig?.()?.creepReleaseRatio ??
-        0,
-    });
+    const pos = floatEntity.getPosition();
+    lineSystem.updateDistance(pos, rodTipPosition);
+    const relIn = this.#releaseIn;
+    relIn.dragRatio = dragSystem.value;
+    relIn.shouldSlip = tensionResult.shouldSlipDrag;
+    relIn.slipReleaseRatio = tensionResult.shouldSlipDrag ? 1 : 0;
+    relIn.creepReleaseRatio =
+      this.#physicsConfig?.getReelDragConfig?.()?.creepReleaseRatio ?? 0;
+    const releaseResult = lineSystem.releaseForDistance(relIn);
     const constraintResult = lineSystem.constrainPosition(
-      floatEntity.getPosition(),
+      pos,
       floatEntity.getVelocity() || velocity,
       rodTipPosition,
     );
-    const lineStateBeforeRecover = lineSystem.updateDistance(
-      floatEntity.getPosition(),
-      rodTipPosition,
-    );
+    const lineState = lineSystem.updateDistance(pos, rodTipPosition);
     const hardLineLimit =
       hardLineLimitBeforeRelease ||
       !!releaseResult.hardLimitReached ||
       !!constraintResult.hardLimit ||
-      !!lineStateBeforeRecover.isFullyExtended;
-    const lineState = lineSystem.updateDistance(floatEntity.getPosition(), rodTipPosition);
-    const lineConstraintState = this.#lineConstraint.resolveLineConstraintState({
-      lineState,
-      dragContext,
-      fishRetrieveResult: tensionResult,
-      payoutResult: releaseResult,
-    });
-    const finalRecoverableLineMeters = this.#recoverableLineCalculator.calculateRecoverableLineMeters({
-      releasedMeters: lineState.releasedMeters,
-      fishDistanceMeters: lineState.distanceMeters,
-    });
-    return {
-      releaseResult,
-      constraintResult,
-      lineState,
-      lineConstraintState,
-      hardLineLimit,
-      finalRecoverableLineMeters,
-    };
+      !!lineState.isFullyExtended;
+    const lcIn = this.#lineConstraintIn;
+    lcIn.lineState = lineState;
+    lcIn.dragContext = dragContext;
+    lcIn.fishRetrieveResult = tensionResult;
+    lcIn.payoutResult = releaseResult;
+    const lineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
+    const recIn = this.#recoverableIn;
+    recIn.releasedMeters = lineState.releasedMeters;
+    recIn.fishDistanceMeters = lineState.distanceMeters;
+    const finalRecoverableLineMeters =
+      this.#recoverableLineCalculator.calculateRecoverableLineMeters(recIn);
+    const out = this.#lineLimitResult;
+    out.releaseResult = releaseResult;
+    out.constraintResult = constraintResult;
+    out.lineState = lineState;
+    out.lineConstraintState = lineConstraintState;
+    out.hardLineLimit = hardLineLimit;
+    out.finalRecoverableLineMeters = finalRecoverableLineMeters;
+    return out;
   }
 
   get holdReelRecoverState() {

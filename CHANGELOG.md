@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.103 - Fight: ~90 % less garbage per step, down to ~12–16 KB (spec 192 stage C, TK-424)
+
+- Completed spec 192: a fight step now allocates ~12.4–15.6 KB instead of ~129–139 KB (−89 %): the remaining stamina/endurance calculators, reel recovery, line constraints, failure selector, tension calculator, input composer, fish behavior, water entity and fight/catch/force services all reuse their records with zero per-step JS object allocations (what remains is V8 float64 HeapNumber boxing across ~45 modules). The fight plays exactly as before.
+
 ## v0.52.102 - Fight: 60 % less garbage per step, down to ~35 KB (spec 192 stage B, TK-423)
 
 - A fight step now allocates ~33–36 KB instead of ~82–91 KB (−74 % since start of spec 192): the pipeline orchestrator, line system, pole sector, fish/rod motion, rod pull/control, retrieve, drag, pressure/fatigue and tackle stress reuse their records instead of building new objects and closures every step. The fight plays exactly as before.
@@ -43,7 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - In the catch zone a green «ВИЛОВ» bar appears under the tension bar: it fills while you lift the fish and reaches 100 % when the fish is landed; when you let go it drops quickly, slowing a little at the end.
 - Players now see only the tension and landing bars in a fight. The development page keeps stamina and exhaustion too, and DevTools «СЦЕНА» → «Шкали бою» switches each fight bar on or off (drawing only).
-
-## v0.52.93 - Fight: the drag protects the line (spec 190 stage B, TK-415)
-
-- A fully tightened drag that is weaker than the tackle still slips at its limit, so the line no longer breaks through it. The tackle can break only when the drag is at least as strong as its weakest part, or on a pole without a reel.

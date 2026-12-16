@@ -290,15 +290,23 @@ export class WaterEntity {
       this.updateBite(dt, checkWater);
     }
 
-    return {
-      movedX,
-      movedY,
-      actualSpeedPxPerSec: dtSec > 0 ? Math.hypot(movedX, movedY) / dtSec : 0,
-      targetSpeedPxPerSec: Math.hypot(targetVelocityX, targetVelocityY),
-      driftX: drift.x,
-      driftY: drift.y,
+    const frame = this._fightMovementFrame || (this._fightMovementFrame = {
+      movedX: 0,
+      movedY: 0,
+      actualSpeedPxPerSec: 0,
+      targetSpeedPxPerSec: 0,
+      driftX: 0,
+      driftY: 0,
       dampingApplied: false,
-    };
+    });
+    frame.movedX = movedX;
+    frame.movedY = movedY;
+    frame.actualSpeedPxPerSec = dtSec > 0 ? Math.hypot(movedX, movedY) / dtSec : 0;
+    frame.targetSpeedPxPerSec = Math.hypot(targetVelocityX, targetVelocityY);
+    frame.driftX = drift.x;
+    frame.driftY = drift.y;
+    frame.dampingApplied = false;
+    return frame;
   }
 
   update(

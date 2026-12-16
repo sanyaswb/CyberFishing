@@ -501,31 +501,45 @@ export class FishBehavior {
     return this.#lastDashDebug || {};
   }
 
+  #stateDataIntent = { radial: 0, lateral: 0 };
+  #stateData = {
+    name: "idle",
+    pullMult: 0,
+    forceMultiplier: 0,
+    runtimeForceMultiplier: 0,
+    targetForceMultiplier: 0,
+    speedMultiplier: 0,
+    movementIntent: null,
+    movementDebuffDebug: null,
+    moveX: 0,
+    agility: 1.0,
+  };
+
   getStateData() {
     const stateConfig = this.#config.behaviors[this.#currentStateName];
     const speedRatio = nonNegative(Math.abs(this.#currentMove));
     const targetForceMultiplier = nonNegative(
       stateConfig.forceMultiplier ?? this.#targetPull ?? this.#currentPull,
     );
-    return {
-      name: this.#currentStateName,
-      pullMult: this.#currentPull,
-      forceMultiplier: this.#currentPull,
-      runtimeForceMultiplier: this.#currentPull,
-      targetForceMultiplier,
-      speedMultiplier: speedRatio,
-      movementIntent: {
-        radial: this.#currentRadialIntent,
-        lateral: this.#currentLateralIntent,
-      },
-      movementDebuffDebug: this.#lastMovementDebuffDebug,
-      moveX: speedRatio * this.#currentLateralIntent,
-      agility:
-        stateConfig.direction?.agility ??
-        stateConfig.agility ??
-        this.#config.agility ??
-        1.0,
-    };
+    const intent = this.#stateDataIntent;
+    intent.radial = this.#currentRadialIntent;
+    intent.lateral = this.#currentLateralIntent;
+    const out = this.#stateData;
+    out.name = this.#currentStateName;
+    out.pullMult = this.#currentPull;
+    out.forceMultiplier = this.#currentPull;
+    out.runtimeForceMultiplier = this.#currentPull;
+    out.targetForceMultiplier = targetForceMultiplier;
+    out.speedMultiplier = speedRatio;
+    out.movementIntent = intent;
+    out.movementDebuffDebug = this.#lastMovementDebuffDebug;
+    out.moveX = speedRatio * this.#currentLateralIntent;
+    out.agility =
+      stateConfig.direction?.agility ??
+      stateConfig.agility ??
+      this.#config.agility ??
+      1.0;
+    return out;
   }
 
   writeMotionInto(target) {

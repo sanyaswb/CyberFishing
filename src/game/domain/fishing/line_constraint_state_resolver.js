@@ -1,19 +1,41 @@
 import { clampFinite } from "../../../engine/math/number_normalization.js";
 
 export class LineConstraintStateResolver {
+  // Spec 192: producer-owned result record, rewritten in place each step (callers needing two pass `out`).
+  #emptyObject = Object.freeze({});
+  #result = {
+    releasedMeters: 0,
+    distanceMeters: 0,
+    remainingMeters: 0,
+    lineHasReserve: false,
+    lineExtensionRatio: 1,
+    tautLine: false,
+    dragCanPayout: false,
+    dragPayoutBlocked: false,
+    hardLineLimit: false,
+    lineLengthLocked: true,
+    radialConstraintActive: false,
+    lockedLengthMeters: 0,
+    epsilonMeters: 0.001,
+    reason: "none",
+    payoutOccurred: false,
+    payoutBlockedReason: "none",
+  };
+
   // Normalizes facts prepared by line and drag orchestration.
   // It deliberately does not calculate force, drag thresholds or payout.
   resolve({
     lineState,
     payoutContext,
-    config = {},
-  } = {}) {
+    config = null,
+  } = {}, out = null) {
+    const cfg = config || this.#emptyObject;
     const epsilonMeters = Math.max(
       0.000001,
-      this.#number(config.epsilonMeters, 0.001),
+      this.#number(cfg.epsilonMeters, 0.001),
     );
     const tautThresholdRatio = clampFinite(
-      this.#number(config.tautThresholdRatio, 0.995),
+      this.#number(cfg.tautThresholdRatio, 0.995),
       0,
       1,
     );
@@ -54,25 +76,24 @@ export class LineConstraintStateResolver {
         ? payoutContext?.reason || "drag_holding"
         : "none";
 
-    return Object.freeze({
-      releasedMeters,
-      distanceMeters,
-      remainingMeters,
-      lineHasReserve,
-      lineExtensionRatio,
-      tautLine,
-      dragCanPayout,
-      dragPayoutBlocked,
-      hardLineLimit,
-      lineLengthLocked,
-      radialConstraintActive,
-      lockedLengthMeters: releasedMeters,
-      epsilonMeters,
-      reason,
-      payoutOccurred: payoutContext?.payoutOccurred === true,
-      payoutBlockedReason:
-        payoutContext?.payoutBlockedReason || "none",
-    });
+    const target = out || this.#result;
+    target.releasedMeters = releasedMeters;
+    target.distanceMeters = distanceMeters;
+    target.remainingMeters = remainingMeters;
+    target.lineHasReserve = lineHasReserve;
+    target.lineExtensionRatio = lineExtensionRatio;
+    target.tautLine = tautLine;
+    target.dragCanPayout = dragCanPayout;
+    target.dragPayoutBlocked = dragPayoutBlocked;
+    target.hardLineLimit = hardLineLimit;
+    target.lineLengthLocked = lineLengthLocked;
+    target.radialConstraintActive = radialConstraintActive;
+    target.lockedLengthMeters = releasedMeters;
+    target.epsilonMeters = epsilonMeters;
+    target.reason = reason;
+    target.payoutOccurred = payoutContext?.payoutOccurred === true;
+    target.payoutBlockedReason = payoutContext?.payoutBlockedReason || "none";
+    return target;
   }
 
   #number(value, fallback = 0) {

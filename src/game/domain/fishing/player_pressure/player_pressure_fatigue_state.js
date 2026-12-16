@@ -118,43 +118,9 @@ export class PlayerPressureFatigueState {
   }
 
   toFrame() {
-    return Object.freeze({
-      enabled: this.enabled,
-      efficiency: this.efficiency,
-      pressureHoldMs: this.pressureHoldMs,
-      recoveryIdleMs: this.recoveryIdleMs,
-      recoveryState: this.recoveryState,
-      stateName: this.stateName,
-      pressureActive: this.pressureActive,
-      pressureKg: this.pressureKg,
-      fatigueRatio: this.fatigueRatio,
-      fatigueProgress: this.fatigueProgress,
-      sourceMode: this.sourceMode,
-      sourceActive: this.sourceActive,
-      sourceReason: this.sourceReason,
-      holdElapsedMs: this.holdElapsedMs,
-      graceElapsedMs: this.graceElapsedMs,
-      graceDurationMs: this.graceDurationMs,
-      graceRemainingMs: this.graceRemainingMs,
-      fatigueElapsedMs: this.fatigueElapsedMs,
-      fatigueDurationMs: this.fatigueDurationMs,
-      fatigueRemainingMs: this.fatigueRemainingMs,
-      recoveryDelayElapsedMs: this.recoveryDelayElapsedMs,
-      recoveryDelayMs: this.recoveryDelayMs,
-      recoveryDelayRemainingMs: this.recoveryDelayRemainingMs,
-      recoveryProgress: this.recoveryProgress,
-      recoveryRemainingMs: this.recoveryRemainingMs,
-      controlBreakEnabled: this.controlBreakEnabled,
-      isControlExhausted: this.isControlExhausted,
-      controlBreakFatigueProgressThreshold:
-        this.controlBreakFatigueProgressThreshold,
-      controlBreakFatigueRatioThreshold:
-        this.controlBreakFatigueProgressThreshold,
-      controlBreakMinContinuousPressureMs:
-        this.controlBreakMinContinuousPressureMs,
-      delayAfterPressureMs: this.delayAfterPressureMs,
-      recoveryPerSecond: this.recoveryPerSecond,
-    });
+    // Spec 192: PlayerPressureFatigueState already holds all frame fields; return it directly without freezing a copy.
+    this.controlBreakFatigueRatioThreshold = this.controlBreakFatigueProgressThreshold;
+    return this;
   }
 
   #ratio(value, fallback = 0) {

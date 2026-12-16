@@ -2,6 +2,21 @@
  * Calculates final line tension after drag slip rules.
  */
 export class LineTensionCalculator {
+  // Spec 192: producer-owned result record, rewritten in place each step.
+  #resultRecord = {
+    tensionKg: 0,
+    rawTensionKg: 0,
+    fishTensionKg: 0,
+    playerHoldTensionKg: 0,
+    totalTensionKg: 0,
+    rawTotalTensionKg: 0,
+    rodStressRatio: 0,
+    lineStressRatio: 0,
+    hookStressRatio: 0,
+    shouldSlipDrag: false,
+    mode: "raw",
+  };
+
   calculate({
     totalTensionKg,
     fishTensionKg,
@@ -38,47 +53,47 @@ export class LineTensionCalculator {
       rawTension > dragLimit;
 
     if (canSlip) {
-      return this.#result({
-        tensionKg: dragLimit,
-        rawTensionKg: rawTension,
-        fishTensionKg: resolvedFishTension,
-        playerHoldTensionKg: resolvedPlayerTension,
+      return this.#writeResult(
+        dragLimit,
+        rawTension,
+        resolvedFishTension,
+        resolvedPlayerTension,
         rodLimitKg,
         lineLimitKg,
         hookLimitKg,
-        shouldSlipDrag: true,
-        mode: dragAlreadyResolved ? "drag_resolved_limit" : "drag_limit",
-      });
+        true,
+        dragAlreadyResolved ? "drag_resolved_limit" : "drag_limit",
+      );
     }
 
     if (hardLineLimit || dragLocked) {
-      return this.#result({
-        tensionKg: rawTension,
-        rawTensionKg: rawTension,
-        fishTensionKg: resolvedFishTension,
-        playerHoldTensionKg: resolvedPlayerTension,
+      return this.#writeResult(
+        rawTension,
+        rawTension,
+        resolvedFishTension,
+        resolvedPlayerTension,
         rodLimitKg,
         lineLimitKg,
         hookLimitKg,
         shouldSlipDrag,
-        mode: "raw",
-      });
+        "raw",
+      );
     }
 
-    return this.#result({
-      tensionKg: rawTension,
-      rawTensionKg: rawTension,
-      fishTensionKg: resolvedFishTension,
-      playerHoldTensionKg: resolvedPlayerTension,
+    return this.#writeResult(
+      rawTension,
+      rawTension,
+      resolvedFishTension,
+      resolvedPlayerTension,
       rodLimitKg,
       lineLimitKg,
       hookLimitKg,
       shouldSlipDrag,
-      mode: dragAlreadyResolved ? "drag_resolved" : "raw",
-    });
+      dragAlreadyResolved ? "drag_resolved" : "raw",
+    );
   }
 
-  #result({
+  #writeResult(
     tensionKg,
     rawTensionKg,
     fishTensionKg,
@@ -88,23 +103,22 @@ export class LineTensionCalculator {
     hookLimitKg,
     shouldSlipDrag,
     mode,
-  }) {
+  ) {
     const total = Math.max(0, Number(tensionKg) || 0);
-    const fishTension = Math.max(0, Number(fishTensionKg) || 0);
-    const playerTension = Math.max(0, Number(playerHoldTensionKg) || 0);
-    return {
-      tensionKg: total,
-      rawTensionKg: Math.max(0, Number(rawTensionKg) || 0),
-      fishTensionKg: fishTension,
-      playerHoldTensionKg: playerTension,
-      totalTensionKg: total,
-      rawTotalTensionKg: Math.max(0, Number(rawTensionKg) || 0),
-      rodStressRatio: this.#stressRatio(total, rodLimitKg),
-      lineStressRatio: this.#stressRatio(total, lineLimitKg),
-      hookStressRatio: this.#stressRatio(total, hookLimitKg),
-      shouldSlipDrag: !!shouldSlipDrag,
-      mode,
-    };
+    const raw = Math.max(0, Number(rawTensionKg) || 0);
+    const out = this.#resultRecord;
+    out.tensionKg = total;
+    out.rawTensionKg = raw;
+    out.fishTensionKg = Math.max(0, Number(fishTensionKg) || 0);
+    out.playerHoldTensionKg = Math.max(0, Number(playerHoldTensionKg) || 0);
+    out.totalTensionKg = total;
+    out.rawTotalTensionKg = raw;
+    out.rodStressRatio = this.#stressRatio(total, rodLimitKg);
+    out.lineStressRatio = this.#stressRatio(total, lineLimitKg);
+    out.hookStressRatio = this.#stressRatio(total, hookLimitKg);
+    out.shouldSlipDrag = !!shouldSlipDrag;
+    out.mode = mode;
+    return out;
   }
 
   #stressRatio(tensionKg, limitKg) {

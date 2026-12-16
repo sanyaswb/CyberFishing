@@ -40,6 +40,18 @@
         - Перевірка: `game-cycle` (звіт байт у байт той самий, падіння на старому `LineSystem` доведено), повний `npm run check`.
         - [ ] **Перевірка власника TK-423:** після push — замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до» (spec «Заміри»):
               передусім «update макс», «p95» і «ривки». Бій має поводитися точно як раніше. Візуально агентом не перевірялося.
+  - [x] **TK-424 — етап C: довгий хвіст виділень кроку бою (v0.52.103, ~34.5 → ~12.4–15.6 КБ, −89 % від старту spec 192;
+        власник, 2026-12-16: «Давай далі вже після реалізації перевірю»).**
+        - Змінено: залишкові калькулятори витривалості й втоми, `ReelHold*`/`ReelService`/`FightLineRecoveryStage`,
+          `LineConstraintStateResolver`/`FightLineConstraint`, `PlayerForce*`/`HoldOppositionResolver`,
+          `TackleFailureSelector`, `LineTensionCalculator`, `FightInputActionComposer`, `FightService`,
+          `FishingForceService`, `CatchResolutionService`, `WaterEntity`, `FishBehavior`, `FishForceSystem` — записи
+          виробників / `out`-записи без JS-об'єктів на кроці; залишок (~12.4–15.6 КБ) — V8 float64 `HeapNumber` boxing;
+          бюджет `game-cycle` 14 800 / 17 400 / 13 900 Б, оновлено `docs/incidents.md` (I-36 / R34).
+        - Перевірка: `game-cycle` (звіт байт у байт той самий, падіння на старому `StaminaPhaseMachine` доведено),
+          повний `npm run check`.
+        - [ ] **Перевірка власника TK-424:** після push — фінальний замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до»
+              (spec «Заміри»): передусім «update макс», «p95» і «ривки». Бій має поводитися точно як раніше. Візуально агентом не перевірялося.
 
 - [x] **TK-421 — бюджети виділень пам'яті в перевірках** (v0.52.100). ([архів](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-05>))
   - [ ] Огляд перед push не проводився для TK-421 (власник, 2026-12-05: «Пуш без огляду поки що», push 7ca5b061).

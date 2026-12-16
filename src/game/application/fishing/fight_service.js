@@ -35,6 +35,32 @@ export class FightService {
 
   #fightSessionFactory;
   #hookEscape;
+  // Spec 192: scratch inputs reused every fight step.
+  #emptyObject = Object.freeze({});
+  #emptyUpdateResult = Object.freeze({});
+  #applyForcesContext = {};
+  #staminaEvalIn = { staminaFrame: null, dt: 0 };
+  #autoCatchIn = {
+    fishData: null,
+    lineDistanceMeters: 0,
+    shoreLandingDistanceMeters: 0,
+    maxTackleLoadKg: 0,
+    dtMs: 0,
+    rng: null,
+    config: null,
+    rod: null,
+    reel: null,
+    landingFrame: null,
+  };
+  #hookEscapeIn = {
+    dtMs: 0,
+    control: null,
+    landingActive: false,
+    tensionKg: 0,
+    weakestLimitKg: 0,
+    fishWeightKg: 0,
+    hook: null,
+  };
 
   // hookEscape: HookEscapeProcess (spec 191) on the session's hook escape random stream, composed by bootstrap.
   constructor({
@@ -161,60 +187,60 @@ export class FightService {
     }
     this.#syncGodModeStamina();
     const { fishData } = context;
-    const forceData = this.#forceService.applyForces(dt, {
-      ...context,
-      rod: this.#rod,
-      reel: this.#reel,
-      fishForceSystem: this.#fishForceSystem,
-      lineSystem: this.#lineSystem,
-      dragSystem: this.#dragSystem,
-      pullInputMapper: this.#pullInputMapper,
-      rodPullSystem: this.#rodPullSystem,
-      rodControlSystem: this.#rodControlSystem,
-      reelSystem: this.#reelSystem,
-      tensionSystem: this.#tensionSystem,
-      stressSystem: this.#tensionMeter,
-      fightPhysicsSystem: this.#fightPhysicsSystem,
-      fishCondition: this.#fishCondition,
-    });
+    const fc = this.#applyForcesContext;
+    Object.assign(fc, context);
+    fc.rod = this.#rod;
+    fc.reel = this.#reel;
+    fc.fishForceSystem = this.#fishForceSystem;
+    fc.lineSystem = this.#lineSystem;
+    fc.dragSystem = this.#dragSystem;
+    fc.pullInputMapper = this.#pullInputMapper;
+    fc.rodPullSystem = this.#rodPullSystem;
+    fc.rodControlSystem = this.#rodControlSystem;
+    fc.reelSystem = this.#reelSystem;
+    fc.tensionSystem = this.#tensionSystem;
+    fc.stressSystem = this.#tensionMeter;
+    fc.fightPhysicsSystem = this.#fightPhysicsSystem;
+    fc.fishCondition = this.#fishCondition;
+    const forceData = this.#forceService.applyForces(dt, fc);
     this.#forces = forceData.forces;
-    const staminaFrame = forceData.fightFrame?.stamina || {};
+    const staminaFrame = forceData.fightFrame?.stamina || this.#emptyObject;
     const landingFrame = forceData.fightFrame?.landing;
     if (this.#isFishStaminaLocked()) {
       this.#syncGodModeStamina();
     } else if (!landingFrame?.mode?.active) {
       // Spec 190 D6: while the fish is lifted out of the water its stamina and exhaustion stand still.
-      this.#staminaController.evaluate({
-        staminaFrame,
-        dt,
-      });
+      const seIn = this.#staminaEvalIn;
+      seIn.staminaFrame = staminaFrame;
+      seIn.dt = dt;
+      this.#staminaController.evaluate(seIn);
     }
-    const resolution = this.#catchResolver.resolveAutoCatch({
-      fishData,
-      lineDistanceMeters: forceData.fightFrame?.landing?.lineDistanceMeters,
-      shoreLandingDistanceMeters:
-        forceData.fightFrame?.landing?.shoreLandingDistanceMeters,
-      maxTackleLoadKg: this.#tensionMeter.getEffectiveMaxTackleLoadKg?.(),
-      dtMs: dt,
-      rng: this.#rng,
-      config: this.#config,
-      rod: this.#rod,
-      reel: this.#reel,
-      landingFrame,
-    });
+    const maxTackleLoadKg = this.#tensionMeter.getEffectiveMaxTackleLoadKg();
+    const acIn = this.#autoCatchIn;
+    acIn.fishData = fishData;
+    acIn.lineDistanceMeters = landingFrame?.lineDistanceMeters;
+    acIn.shoreLandingDistanceMeters = landingFrame?.shoreLandingDistanceMeters;
+    acIn.maxTackleLoadKg = maxTackleLoadKg;
+    acIn.dtMs = dt;
+    acIn.rng = this.#rng;
+    acIn.config = this.#config;
+    acIn.rod = this.#rod;
+    acIn.reel = this.#reel;
+    acIn.landingFrame = landingFrame;
+    const resolution = this.#catchResolver.resolveAutoCatch(acIn);
     if (resolution.transition) return { transition: resolution.transition };
-    if (this.#hookEscape.update({
-      dtMs: dt,
-      control: forceData.fightFrame.control,
-      landingActive: landingFrame?.mode?.active === true,
-      tensionKg: landingFrame?.tension?.totalTensionKg,
-      weakestLimitKg: this.#tensionMeter.getEffectiveMaxTackleLoadKg(),
-      fishWeightKg: fishData?.weight,
-      hook: this.#hook,
-    })) {
+    const heIn = this.#hookEscapeIn;
+    heIn.dtMs = dt;
+    heIn.control = forceData.fightFrame.control;
+    heIn.landingActive = landingFrame?.mode?.active === true;
+    heIn.tensionKg = landingFrame?.tension?.totalTensionKg;
+    heIn.weakestLimitKg = maxTackleLoadKg;
+    heIn.fishWeightKg = fishData?.weight;
+    heIn.hook = this.#hook;
+    if (this.#hookEscape.update(heIn)) {
       return { transition: { name: "failed", data: { reason: "hook_escape", fish: fishData } } };
     }
-    return {};
+    return this.#emptyUpdateResult;
   }
 
   #syncGodModeStamina() {

@@ -2,6 +2,21 @@ import { clampUnitFinite, nonNegativeOr } from "../../../../engine/math/number_n
 
 export class PlayerPressureGainResolver {
   #config;
+  #emptyObject = Object.freeze({});
+  #result = {
+    source: "player_pressure_gain",
+    enabled: false,
+    mode: "none",
+    multiplier: 1,
+    holdActive: false,
+    controlActive: false,
+    holdForceKg: 0,
+    controlForceKg: 0,
+    controlInputRatio: 0,
+    holdForceThresholdKg: 0.01,
+    controlInputThreshold: 0.05,
+    controlForceThresholdKg: 0.01,
+  };
 
   constructor(config = {}) {
     this.#config = config || {};
@@ -15,66 +30,47 @@ export class PlayerPressureGainResolver {
     controlInputRatio = 0,
     config = null,
   } = {}) {
-    const cfg = config || this.#config || {};
-    const thresholds = cfg.inputThresholds || {};
-    const multipliers = cfg.multipliers || {};
+    const cfg = config || this.#config || this.#emptyObject;
+    const thresholds = cfg.inputThresholds || this.#emptyObject;
+    const multipliers = cfg.multipliers || this.#emptyObject;
     const enabled = cfg.enabled === true;
     const holdThresholdKg = nonNegativeOr(thresholds.holdForceKg, 0.01);
-    const controlInputThreshold = clampUnitFinite(
-      thresholds.controlInputRatio ?? 0.05,
-    );
-    const controlForceThresholdKg = nonNegativeOr(
-      thresholds.controlForceKg,
-      0.01,
-    );
-    const resolvedHoldActive =
-      holdActive === true &&
-      nonNegativeOr(holdForceKg) >= holdThresholdKg;
+    const controlInputThreshold = clampUnitFinite(thresholds.controlInputRatio ?? 0.05);
+    const controlForceThresholdKg = nonNegativeOr(thresholds.controlForceKg, 0.01);
+    const resolvedHoldForce = nonNegativeOr(holdForceKg);
+    const resolvedControlForce = nonNegativeOr(controlForceKg);
+    const resolvedControlRatio = clampUnitFinite(controlInputRatio);
+    const resolvedHoldActive = holdActive === true && resolvedHoldForce >= holdThresholdKg;
     const resolvedControlActive =
       controlActive === true &&
-      clampUnitFinite(controlInputRatio) >= controlInputThreshold &&
-      nonNegativeOr(controlForceKg) >= controlForceThresholdKg;
-    const mode = this.#mode({
-      holdActive: resolvedHoldActive,
-      controlActive: resolvedControlActive,
-    });
-    const multiplier = enabled
-      ? this.#multiplier({ mode, multipliers })
-      : 1;
-
-    return Object.freeze({
-      source: "player_pressure_gain",
-      enabled,
-      mode,
-      multiplier,
-      holdActive: resolvedHoldActive,
-      controlActive: resolvedControlActive,
-      holdForceKg: nonNegativeOr(holdForceKg),
-      controlForceKg: nonNegativeOr(controlForceKg),
-      controlInputRatio: clampUnitFinite(controlInputRatio),
-      holdForceThresholdKg: holdThresholdKg,
-      controlInputThreshold,
-      controlForceThresholdKg,
-    });
-  }
-
-  #mode({ holdActive, controlActive }) {
-    if (holdActive && controlActive) return "hold_and_control";
-    if (holdActive) return "hold_only";
-    if (controlActive) return "control_only";
-    return "none";
-  }
-
-  #multiplier({ mode, multipliers }) {
-    if (mode === "hold_and_control") {
-      return nonNegativeOr(multipliers.holdAndControl, 1.5);
+      resolvedControlRatio >= controlInputThreshold &&
+      resolvedControlForce >= controlForceThresholdKg;
+    const mode = resolvedHoldActive && resolvedControlActive
+      ? "hold_and_control"
+      : resolvedHoldActive
+        ? "hold_only"
+        : resolvedControlActive
+          ? "control_only"
+          : "none";
+    let multiplier = 1;
+    if (enabled) {
+      if (mode === "hold_and_control") multiplier = nonNegativeOr(multipliers.holdAndControl, 1.5);
+      else if (mode === "hold_only") multiplier = nonNegativeOr(multipliers.holdOnly, 1.0);
+      else if (mode === "control_only") multiplier = nonNegativeOr(multipliers.controlOnly, 1.0);
     }
-    if (mode === "hold_only") {
-      return nonNegativeOr(multipliers.holdOnly, 1.0);
-    }
-    if (mode === "control_only") {
-      return nonNegativeOr(multipliers.controlOnly, 1.0);
-    }
-    return 1;
+
+    const out = this.#result;
+    out.enabled = enabled;
+    out.mode = mode;
+    out.multiplier = multiplier;
+    out.holdActive = resolvedHoldActive;
+    out.controlActive = resolvedControlActive;
+    out.holdForceKg = resolvedHoldForce;
+    out.controlForceKg = resolvedControlForce;
+    out.controlInputRatio = resolvedControlRatio;
+    out.holdForceThresholdKg = holdThresholdKg;
+    out.controlInputThreshold = controlInputThreshold;
+    out.controlForceThresholdKg = controlForceThresholdKg;
+    return out;
   }
 }

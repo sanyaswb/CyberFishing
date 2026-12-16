@@ -64,8 +64,9 @@ rule as something the next change can follow.
 - **Fix (v0.52.100):** `AllocationMeter` (sampling heap profiler, also short-lived objects, sites with file:line);
   budgets for the fight step (idle, pull, landing; +5 %) and the fight render frame as a player sees it (+~2 %: one new
   record per frame fails); the check configs are cached as in the game; the fallback adapter removed (the composition
-  root requires the config composition's adapter). The fight's 130 KB are a separate cleanup; the budget is lowered
-  with it.
+  root requires the config composition's adapter). The fight's 130 KB were cleaned up in spec 192
+  (`v0.52.101–103`, TK-422/423/424): ~129–139 KB → ~12.4–15.6 KB/step (−89 %, budgets 14 800 / 17 400 / 13 900 B;
+  remaining floor is V8 float64 `HeapNumber` boxing with zero per-step JS object/array allocations).
 - **Rule:** R34.
 - **Check:** `game-cycle` fails with an uncached config adapter; `render_frame_test_composition` fails with one
   frozen record per HUD frame (both proven, files restored byte for byte).

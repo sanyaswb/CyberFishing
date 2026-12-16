@@ -33,6 +33,51 @@ export class FishForceSystem {
   // The fish's runtime physics normalized once per physics object (the fish replaces the object when it changes).
   #fishPhysicsSource = null;
   #fishPhysics = null;
+  #emptyObject = Object.freeze({});
+  #debuffIn = { fishCondition: null, maxEndurance: 0, fishPhysics: null };
+  #movementIntentScratch = { radial: 1, lateral: 0 };
+  #dirResolveIn = { fishPosition: null, rodTipPosition: null, radialIntent: 0, lateralIntent: 0 };
+  #oppIn = { moveDir: null, awayDir: null };
+  #dirInfoIn = { opposition: 0, directionConfig: null };
+  #holdOppIn = { activeRodHoldKg: 0, fishDirectionState: "away", directionConfig: null };
+  #playerForceIn = {
+    fishPosition: null,
+    rodTipPosition: null,
+    input: null,
+    rod: null,
+    reel: null,
+    physics: null,
+    totalFishForceKg: 0,
+    playerMaxLoadKg: 0,
+    dragRatio: 0,
+  };
+  #dragLockIn = { dragSupported: false, dragRatio: 0, dragLimitKg: 0, weakestTackleLimitKg: 0 };
+  #speedIn = {
+    forceKg: 0,
+    waterMotionResistance: 1000,
+    waterSpeedMultiplier: 64,
+    fishBaseSpeed: 1,
+    fishStateSpeedMultiplier: 1,
+    pixelsPerMeter: 50,
+  };
+  #modelVelocityScratch = { x: 0, y: 0 };
+  #dragIn = {
+    fishOppositionKg: 0,
+    effectiveRodHoldKg: 0,
+    awayDir: null,
+    dragRatio: 0,
+    dragLimitKg: 0,
+    lineHasReserve: true,
+    lineTaut: true,
+    dragLocked: false,
+    dragSupported: true,
+    targetVelocity: null,
+    waterMotionResistance: 1000,
+    waterSpeedMultiplier: 64,
+    fishBaseSpeed: 1,
+    fishStateSpeedMultiplier: 1,
+    pixelsPerMeter: 50,
+  };
 
   constructor({ fish, config }) {
     for (const method of ["getPhysicsConfig", "getLastDashDiagnostics", "getInitialPower", "getPower", "getPowerBeforeMastery", "getPowerDebuff", "evaluateLastDashTrigger", "handleFightEvent"]) {
@@ -75,7 +120,7 @@ export class FishForceSystem {
       1,
       Number(this.#physicsConfig.getPixelsPerMeter()) || 50,
     );
-    const rawFishPhysics = this.#fish.getPhysicsConfig() || {};
+    const rawFishPhysics = this.#fish.getPhysicsConfig() || this.#emptyObject;
     if (rawFishPhysics !== this.#fishPhysicsSource) {
       this.#fishPhysicsSource = rawFishPhysics;
       this.#fishPhysics = FishPhysicsProfile.toRuntimeConfig(rawFishPhysics);
@@ -98,30 +143,32 @@ export class FishForceSystem {
     const exhaustionProgress = maxEndurance
       ? clampUnit(1 - fishCondition.currentExhaustion / maxEndurance)
       : 0;
-    const enduranceMovementDebuff = this.#calculateEnduranceMovementDebuff({
-      fishCondition,
-      maxEndurance,
-      fishPhysics,
-    });
+    const debuffIn = this.#debuffIn;
+    debuffIn.fishCondition = fishCondition;
+    debuffIn.maxEndurance = maxEndurance;
+    debuffIn.fishPhysics = fishPhysics;
+    const enduranceMovementDebuff = this.#calculateEnduranceMovementDebuff(debuffIn);
     const behavior = this.#fish.getBehavior(dtMs, enduranceMovementDebuff);
     const enduranceMovementDebug =
       this.#enduranceMovementDebugFields(enduranceMovementDebuff, behavior);
-    const lastDashDebug = this.#fish.getLastDashDiagnostics() || {};
+    const lastDashDebug = this.#fish.getLastDashDiagnostics() || this.#emptyObject;
 
     const behaviorPullValue = this.#numberOrDefault(
       behavior.forceMultiplier ?? behavior.pullMult,
       1,
     );
-    const movementIntent = behavior.movementIntent || {
-      radial: behaviorPullValue,
-      lateral: Number(behavior.moveX) || 0,
-    };
-    const moveDir = this.#directionResolver.resolve({
-      fishPosition,
-      rodTipPosition,
-      radialIntent: movementIntent.radial,
-      lateralIntent: movementIntent.lateral,
-    });
+    let movementIntent = behavior.movementIntent;
+    if (!movementIntent) {
+      movementIntent = this.#movementIntentScratch;
+      movementIntent.radial = behaviorPullValue;
+      movementIntent.lateral = Number(behavior.moveX) || 0;
+    }
+    const drIn = this.#dirResolveIn;
+    drIn.fishPosition = fishPosition;
+    drIn.rodTipPosition = rodTipPosition;
+    drIn.radialIntent = movementIntent.radial;
+    drIn.lateralIntent = movementIntent.lateral;
+    const moveDir = this.#directionResolver.resolve(drIn);
 
     const awayDir = this.#scratchB
       .set(fishPosition.x - rodTipPosition.x, fishPosition.y - rodTipPosition.y);
@@ -138,16 +185,20 @@ export class FishForceSystem {
       (Number(fishVelocity?.y) || 0) - (Number(currentVelocity?.y) || 0);
     const relativeSpeedMps =
       Math.hypot(relativeVelocityX, relativeVelocityY) / pixelsPerMeter;
-    const opposition = this.#calculateOpposition({ moveDir, awayDir });
-    const directionInfo = this.#calculateDirectionInfo({
-      opposition,
-      directionConfig: this.#physicsConfig.getDirectionForceConfig(),
-    });
-    const holdOpposition = this.#holdOppositionResolver.resolve({
-      activeRodHoldKg,
-      fishDirectionState: directionInfo.name,
-      directionConfig: this.#physicsConfig.getDirectionForceConfig(),
-    });
+    const oppIn = this.#oppIn;
+    oppIn.moveDir = moveDir;
+    oppIn.awayDir = awayDir;
+    const opposition = this.#calculateOpposition(oppIn);
+    const dirConfig = this.#physicsConfig.getDirectionForceConfig();
+    const diIn = this.#dirInfoIn;
+    diIn.opposition = opposition;
+    diIn.directionConfig = dirConfig;
+    const directionInfo = this.#calculateDirectionInfo(diIn);
+    const hoIn = this.#holdOppIn;
+    hoIn.activeRodHoldKg = activeRodHoldKg;
+    hoIn.fishDirectionState = directionInfo.name;
+    hoIn.directionConfig = dirConfig;
+    const holdOpposition = this.#holdOppositionResolver.resolve(hoIn);
     const directionMultiplier = directionInfo.multiplier;
     const configuredFishBasePower = this.#firstFiniteNumber(
       fishPhysics.forceProfile?.basePower,
@@ -185,7 +236,7 @@ export class FishForceSystem {
       1,
     );
     const fishBaseSpeed = rawFishBaseSpeed * fishBaseSpeedMultiplier;
-    const waterConfig = this.#physicsConfig.getWaterConfig() || {};
+    const waterConfig = this.#physicsConfig.getWaterConfig() || this.#emptyObject;
     const behaviorPowerRatio = Math.max(
       0,
       Number(
@@ -246,27 +297,27 @@ export class FishForceSystem {
     const staticForceKg = fishForceFrame.fishPassiveKg;
     const totalFishForceKg = fishForceFrame.fishOppositionKg;
 
-    const playerData = this.calculatePlayerForce({
-      fishPosition,
-      rodTipPosition,
-      input,
-      rod,
-      reel,
-      physics,
-      totalFishForceKg,
-      playerMaxLoadKg,
-      dragRatio,
-    });
+    const pfIn = this.#playerForceIn;
+    pfIn.fishPosition = fishPosition;
+    pfIn.rodTipPosition = rodTipPosition;
+    pfIn.input = input;
+    pfIn.rod = rod;
+    pfIn.reel = reel;
+    pfIn.physics = physics;
+    pfIn.totalFishForceKg = totalFishForceKg;
+    pfIn.playerMaxLoadKg = playerMaxLoadKg;
+    pfIn.dragRatio = dragRatio;
+    const playerData = this.calculatePlayerForce(pfIn);
     const hasReel = !!reel?.hasReel?.();
     const dragSupported = hasReel && reel?.hasDrag?.() !== false;
     // TK-411 / TK-415: locked like the rest of the fight (FightPhysicsOrchestrator drag context) — no drag, or fully
     // closed and not weaker than the weakest tackle part (playerMaxLoadKg).
-    const dragLocked = DragLockPolicy.isLocked({
-      dragSupported,
-      dragRatio,
-      dragLimitKg: playerData.effectiveDragLimitKg,
-      weakestTackleLimitKg: playerMaxLoadKg,
-    });
+    const dlIn = this.#dragLockIn;
+    dlIn.dragSupported = dragSupported;
+    dlIn.dragRatio = dragRatio;
+    dlIn.dragLimitKg = playerData.effectiveDragLimitKg;
+    dlIn.weakestTackleLimitKg = playerMaxLoadKg;
+    const dragLocked = DragLockPolicy.isLocked(dlIn);
 
     const outwardRatio = Math.max(
       0,
@@ -288,36 +339,36 @@ export class FishForceSystem {
       exhaustionProgress,
     );
 
-    const speedPxPerSec = this.#dragForceCalculator.speedFromForceKg({
-      forceKg: fishWonForceKg,
-      waterMotionResistance: waterConfig.motionResistance,
-      waterSpeedMultiplier: waterConfig.speedMultiplier,
-      fishBaseSpeed,
-      fishStateSpeedMultiplier: behaviorSpeedRatio,
-      pixelsPerMeter,
-    });
+    const spIn = this.#speedIn;
+    spIn.forceKg = fishWonForceKg;
+    spIn.waterMotionResistance = waterConfig.motionResistance;
+    spIn.waterSpeedMultiplier = waterConfig.speedMultiplier;
+    spIn.fishBaseSpeed = fishBaseSpeed;
+    spIn.fishStateSpeedMultiplier = behaviorSpeedRatio;
+    spIn.pixelsPerMeter = pixelsPerMeter;
+    const speedPxPerSec = this.#dragForceCalculator.speedFromForceKg(spIn);
     const modelVelocityX = moveDir.x * speedPxPerSec;
     const modelVelocityY = moveDir.y * speedPxPerSec;
-    const dragFrame = this.#dragForceCalculator.calculate({
-      fishOppositionKg: totalFishForceKg,
-      effectiveRodHoldKg: holdOpposition.forceKg,
-      awayDir,
-      dragRatio: clampUnit(dragRatio),
-      dragLimitKg: playerData.effectiveDragLimitKg,
-      lineHasReserve,
-      lineTaut,
-      dragLocked,
-      dragSupported,
-      targetVelocity: {
-        x: modelVelocityX,
-        y: modelVelocityY,
-      },
-      waterMotionResistance: waterConfig.motionResistance,
-      waterSpeedMultiplier: waterConfig.speedMultiplier,
-      fishBaseSpeed,
-      fishStateSpeedMultiplier: behaviorSpeedRatio,
-      pixelsPerMeter,
-    });
+    const mv = this.#modelVelocityScratch;
+    mv.x = modelVelocityX;
+    mv.y = modelVelocityY;
+    const dgIn = this.#dragIn;
+    dgIn.fishOppositionKg = totalFishForceKg;
+    dgIn.effectiveRodHoldKg = holdOpposition.forceKg;
+    dgIn.awayDir = awayDir;
+    dgIn.dragRatio = clampUnit(dragRatio);
+    dgIn.dragLimitKg = playerData.effectiveDragLimitKg;
+    dgIn.lineHasReserve = lineHasReserve;
+    dgIn.lineTaut = lineTaut;
+    dgIn.dragLocked = dragLocked;
+    dgIn.dragSupported = dragSupported;
+    dgIn.targetVelocity = mv;
+    dgIn.waterMotionResistance = waterConfig.motionResistance;
+    dgIn.waterSpeedMultiplier = waterConfig.speedMultiplier;
+    dgIn.fishBaseSpeed = fishBaseSpeed;
+    dgIn.fishStateSpeedMultiplier = behaviorSpeedRatio;
+    dgIn.pixelsPerMeter = pixelsPerMeter;
+    const dragFrame = this.#dragForceCalculator.calculate(dgIn);
 
     this.#targetVelocity.set(
       dragFrame.finalXSpeedPxPerSec,

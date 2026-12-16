@@ -4,6 +4,27 @@ export class CatchResolutionService {
   #landingPolicyResolver;
   #logger;
   #isLogEnabled;
+  // Spec 192: scratch inputs and producer-owned result record, rewritten in place each step.
+  #emptyResult = Object.freeze({});
+  #policyIn = { rod: null, reel: null };
+  #distanceIn = {
+    rod: null,
+    reel: null,
+    config: null,
+    lineDistanceMeters: 0,
+    fishData: null,
+    maxTackleLoadKg: 0,
+  };
+  #result = {
+    inLandingZone: true,
+    landingReady: false,
+    landingReadyReason: "landing_frame_missing",
+    success: false,
+    shoreLandingDistanceMeters: 0,
+    landingDistanceMeters: 0,
+    landingPolicy: "LandingPolicy",
+    transition: null,
+  };
 
   // logger + isLogEnabled: the DEV catch-resolution console report (DEBUG_MODULES.catchResolution), composed by bootstrap.
   constructor({ landingPolicyResolver = null, logger = null, isLogEnabled = null } = {}) {
@@ -26,15 +47,18 @@ export class CatchResolutionService {
     reel = null,
     landingFrame = null,
   }) {
-    const landingPolicy = this.#landingPolicyResolver.resolve({ rod, reel });
-    const landingDistanceMeters = landingPolicy.getLandingDistanceMeters({
-      rod,
-      reel,
-      config,
-      lineDistanceMeters,
-      fishData,
-      maxTackleLoadKg,
-    });
+    const pIn = this.#policyIn;
+    pIn.rod = rod;
+    pIn.reel = reel;
+    const landingPolicy = this.#landingPolicyResolver.resolve(pIn);
+    const dIn = this.#distanceIn;
+    dIn.rod = rod;
+    dIn.reel = reel;
+    dIn.config = config;
+    dIn.lineDistanceMeters = lineDistanceMeters;
+    dIn.fishData = fishData;
+    dIn.maxTackleLoadKg = maxTackleLoadKg;
+    const landingDistanceMeters = landingPolicy.getLandingDistanceMeters(dIn);
     const rawShoreDistanceMeters = Number(
       landingFrame?.shoreLandingDistanceMeters ??
         shoreLandingDistanceMeters ??
@@ -43,7 +67,7 @@ export class CatchResolutionService {
     const shoreDistanceMeters = Number.isFinite(rawShoreDistanceMeters)
       ? Math.max(0, rawShoreDistanceMeters)
       : Infinity;
-    if (shoreDistanceMeters > landingDistanceMeters) return {};
+    if (shoreDistanceMeters > landingDistanceMeters) return this.#emptyResult;
 
     const readiness = landingFrame?.readiness;
     const success = readiness?.ready === true;
@@ -53,16 +77,16 @@ export class CatchResolutionService {
     if (transition) {
       this.#logAutoCatchVictory({ fishData, maxTackleLoadKg, landingFrame });
     }
-    return {
-      inLandingZone: true,
-      landingReady: success,
-      landingReadyReason: readiness?.reason || "landing_frame_missing",
-      success,
-      shoreLandingDistanceMeters: shoreDistanceMeters,
-      landingDistanceMeters,
-      landingPolicy: landingPolicy.constructor?.name || "LandingPolicy",
-      transition,
-    };
+    const out = this.#result;
+    out.inLandingZone = true;
+    out.landingReady = success;
+    out.landingReadyReason = readiness?.reason || "landing_frame_missing";
+    out.success = success;
+    out.shoreLandingDistanceMeters = shoreDistanceMeters;
+    out.landingDistanceMeters = landingDistanceMeters;
+    out.landingPolicy = landingPolicy.constructor?.name || "LandingPolicy";
+    out.transition = transition;
+    return out;
   }
 
   resolveNetAttempt(net, fishWeight, rng, fishData) {

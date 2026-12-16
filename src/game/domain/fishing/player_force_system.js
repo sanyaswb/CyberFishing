@@ -6,6 +6,30 @@ export class PlayerForceSystem {
   #playerPullDir = new Vector2(0, 0);
   #lineDir = new Vector2(0, 0);
   #physicsConfig;
+  // Spec 192: producer-owned result record, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #forceContext = {
+    maxTackleLoadKg: 0,
+    dragLimitKg: 0,
+    effectiveDragLimitKg: 0,
+    anglePenalty: 1,
+    angleStressRatio: 0,
+    angleDeg: 0,
+    isPulling: false,
+  };
+  #result = {
+    maxTackleLoadKg: 0,
+    dragLimitKg: 0,
+    effectiveDragLimitKg: 0,
+    anglePenalty: 1,
+    angleStressRatio: 0,
+    angleDeg: 0,
+    isPulling: false,
+    forceKg: 0,
+    forceContext: null,
+    vector: null,
+    pullDir: null,
+  };
 
   constructor({ physicsConfig } = {}) {
     for (const method of ["getInputSteeringBlend", "getRodHoldConfig", "getRodAnglePenaltyConfig"]) {
@@ -14,6 +38,9 @@ export class PlayerForceSystem {
       }
     }
     this.#physicsConfig = physicsConfig;
+    this.#result.forceContext = this.#forceContext;
+    this.#result.vector = this.#playerVector;
+    this.#result.pullDir = this.#playerPullDir;
   }
 
   calculate({
@@ -36,8 +63,7 @@ export class PlayerForceSystem {
     const inputDir = input?.pullDirection;
     const steerX = Number(inputDir?.x) || 0;
     if (Math.abs(steerX) > 0.001) {
-      const inputSteeringBlend =
-        config.getInputSteeringBlend() ?? 0.35;
+      const inputSteeringBlend = config.getInputSteeringBlend() ?? 0.35;
       basePullDir.x += steerX * inputSteeringBlend;
       basePullDir.normalize();
     }
@@ -45,13 +71,13 @@ export class PlayerForceSystem {
     const lineDir = this.#lineDir
       .set(fishPosition.x - rodTipPosition.x, fishPosition.y - rodTipPosition.y)
       .normalize();
-    const idealDir = { x: 0, y: -1 };
-    const dot = Math.max(-1, Math.min(1, lineDir.x * idealDir.x + lineDir.y * idealDir.y));
+    // idealDir is (0, -1), so dot = -lineDir.y.
+    const dot = Math.max(-1, Math.min(1, -lineDir.y));
     const angleDeg = (Math.acos(dot) * 180) / Math.PI;
     const angleCfg =
       config.getRodHoldConfig()?.anglePenalty ||
       config.getRodAnglePenaltyConfig() ||
-      {};
+      this.#emptyObject;
     const noPenalty = angleCfg.noPenaltyAngleDeg ?? 15;
     const maxPenaltyAngle = angleCfg.maxPenaltyAngleDeg ?? 75;
     const angleStressRatio = clampUnit(
@@ -60,50 +86,55 @@ export class PlayerForceSystem {
     const maxPenaltyMult = angleCfg.maxPenaltyMultiplier ?? 0.9;
     const anglePenalty = angleCfg.enabled === false
       ? 1
-      : this.#lerp(1.0, maxPenaltyMult, angleStressRatio);
+      : 1.0 + (maxPenaltyMult - 1.0) * angleStressRatio;
 
     const hasReel = !!reel?.hasReel?.();
     const reelHasDrag = hasReel && reel?.hasDrag?.() !== false;
     const isRecoverOnly = hasReel && !!input?.retrieve && !input?.pointerDown;
     const isPlayerPulling = !!input?.isPulling && !isRecoverOnly;
-    const maxPlayerForceKg = this.#calculateMaxPlayerForceKg({
+    const maxPlayerForceKg = this.#calculateMaxPlayerForceKg(
       rod,
       reel,
       hasReel,
       playerMaxLoadKg,
       anglePenalty,
-    });
+    );
 
     const clampedDrag = clampUnit(dragRatio);
     const rawDragLimitKg = reelHasDrag
       ? this.#calculateDragLimitKg(reel, clampedDrag)
       : maxPlayerForceKg;
     const effectiveDragLimitKg = reelHasDrag ? rawDragLimitKg : maxPlayerForceKg;
+    const dragLimitKg = Number.isFinite(rawDragLimitKg) ? rawDragLimitKg : effectiveDragLimitKg;
 
     this.#playerVector.set(0, 0);
 
-    const forceContext = {
-      maxTackleLoadKg: maxPlayerForceKg,
-      dragLimitKg: Number.isFinite(rawDragLimitKg) ? rawDragLimitKg : effectiveDragLimitKg,
-      effectiveDragLimitKg,
-      anglePenalty,
-      angleStressRatio,
-      angleDeg,
-      isPulling: isPlayerPulling,
-    };
+    const ctx = this.#forceContext;
+    ctx.maxTackleLoadKg = maxPlayerForceKg;
+    ctx.dragLimitKg = dragLimitKg;
+    ctx.effectiveDragLimitKg = effectiveDragLimitKg;
+    ctx.anglePenalty = anglePenalty;
+    ctx.angleStressRatio = angleStressRatio;
+    ctx.angleDeg = angleDeg;
+    ctx.isPulling = isPlayerPulling;
 
-    return {
-      ...forceContext,
-      forceKg: maxPlayerForceKg,
-      forceContext,
-
-      // Active player movement is owned by RodPullSystem.
-      vector: this.#playerVector,
-      pullDir: basePullDir,
-    };
+    const res = this.#result;
+    res.maxTackleLoadKg = maxPlayerForceKg;
+    res.dragLimitKg = dragLimitKg;
+    res.effectiveDragLimitKg = effectiveDragLimitKg;
+    res.anglePenalty = anglePenalty;
+    res.angleStressRatio = angleStressRatio;
+    res.angleDeg = angleDeg;
+    res.isPulling = isPlayerPulling;
+    res.forceKg = maxPlayerForceKg;
+    return res;
   }
 
-  #calculateMaxPlayerForceKg({ rod, reel, hasReel, playerMaxLoadKg, anglePenalty }) {
+  #calculateMaxPlayerForceKg(rod, reel, hasReel, playerMaxLoadKg, anglePenalty) {
+    const direct = Number(playerMaxLoadKg);
+    if (Number.isFinite(direct) && direct > 0) {
+      return direct * anglePenalty;
+    }
     const fallbackRodKg =
       Number(rod?.getEffectiveMaxLoadKg?.()) ||
       Number(rod?.getMaxLoadKg?.()) ||
@@ -111,23 +142,17 @@ export class PlayerForceSystem {
     const fallbackReelKg = hasReel
       ? Number(reel?.getEffectiveMaxLoadKg?.()) || Number(reel?.getMaxLoadKg?.()) || 0
       : 0;
-    const fallbackValues = [fallbackRodKg];
-    if (hasReel && fallbackReelKg > 0) fallbackValues.push(fallbackReelKg);
-
-    const fallbackWeakestKg = fallbackValues
-      .filter((value) => Number.isFinite(value) && value > 0)
-      .reduce((min, value) => Math.min(min, value), Infinity);
-
-    const baseForceKg = Math.max(
-      0,
-      Number(playerMaxLoadKg) ||
-        (Number.isFinite(fallbackWeakestKg) ? fallbackWeakestKg : fallbackRodKg),
-    );
+    let weakest = Infinity;
+    if (Number.isFinite(fallbackRodKg) && fallbackRodKg > 0) weakest = fallbackRodKg;
+    if (hasReel && Number.isFinite(fallbackReelKg) && fallbackReelKg > 0 && fallbackReelKg < weakest) {
+      weakest = fallbackReelKg;
+    }
+    const baseForceKg = Math.max(0, Number.isFinite(weakest) ? weakest : fallbackRodKg);
     return baseForceKg * anglePenalty;
   }
 
   #calculateDragLimitKg(reel, dragRatio) {
-    const range = reel?.getDragRangeKg?.() || {};
+    const range = reel?.getDragRangeKg?.() || this.#emptyObject;
     const maxFromRange = Number(range.max);
     const fallbackMax =
       Number(reel?.getEffectiveMaxLoadKg?.()) ||
@@ -135,9 +160,5 @@ export class PlayerForceSystem {
       0;
     const maxKg = Math.max(0, Number.isFinite(maxFromRange) ? maxFromRange : fallbackMax);
     return maxKg * clampUnit(dragRatio);
-  }
-
-  #lerp(a, b, t) {
-    return a + (b - a) * clampUnit(t);
   }
 }

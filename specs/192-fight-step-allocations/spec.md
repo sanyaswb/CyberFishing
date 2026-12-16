@@ -171,3 +171,27 @@
   - Найбільші, що лишились (Б/крок, середнє): `fish_force_system.js` ~3.4 К, `fight_fish_motion_stage.js` ~2.2 К,
     `stamina_phase_machine.js` ~1.7 К, `reel_hold_recovery_system.js` ~1.4 К, `line_constraint_state_resolver.js` ~1.4 К,
     `player_force_system.js` ~1.3 К, `tackle_failure_selector.js` ~1.1 К, `line_tension_calculator.js` ~1.1 К — етап C.
+- **Етап C — TK-424 (v0.52.103).** Крок бою (код гри): простій ~33.3 → ~13.3 КБ, тяга ~36.4 → ~15.6 КБ, вилов ~33.9 →
+  ~12.4 КБ (−60 % за етап C, **−89 % сумарно від старту spec 192**); бюджет `game-cycle` 14 800 / 17 400 / 13 900 Б.
+  Звіт ігрового циклу байт у байт той самий.
+  - `StaminaPhaseMachine`, `StaminaPressureResolver`, `StaminaDrainCalculator`, `StaminaRegenCalculator`,
+    `PassiveEnduranceDrainCalculator`, `ActiveEnduranceDrainCalculator`, `EnduranceMovementDebuffCalculator` — власні
+    записи результатів і scratch-входи без `Object.freeze`.
+  - `ReelHoldRecoverySystem`, `ReelHoldLoadPolicy`, `ReelAutoRecoveryCalculator`, `ReelService`,
+    `FightLineRecoveryStage`, `LineConstraintStateResolver` (з `out`), `FightLineConstraint` — власні записи без
+    `Object.freeze` та spread-копій.
+  - `PlayerForceSystem` (прибрано `[...].filter().reduce()` і `{ x: 0, y: -1 }`), `PlayerForceBudgetAllocator`,
+    `PlayerTensionBuildRateResolver`, `PlayerPressureGainResolver`, `PlayerPressureFatigueSourceResolver`,
+    `PlayerPressureFatigueState.toFrame()` (повертає `this` замість замороженої копії), `HoldOppositionResolver`,
+    `RodControlTensionModeResolver`, `PlayerPullMotionSmoother`, `RodStrokeDistanceTracker` (з `out` і таблицею рядків
+    причин без шаблонних рядків), `LineConstrainedFishMotionResolver`, `TackleFailureSelector` (кеш пріоритетів і
+    фіксований пул кандидатів без `Map`/`Set`/`filter`/`sort`), `LineTensionCalculator`.
+  - `FightService`, `FishingForceService`, `CatchResolutionService`, `FightInputActionComposer`, `FishForceSystem`
+    (залишкові scratch-входи), `WaterEntity.applyHookedFightMovement`, `FishBehavior.getStateData` — повторні записи.
+  - **Щодо мети Q1 (`≤ 5 КБ`):** усі власні JS-об'єкти, масиви, замикання й рядки з кроку бою прибрано (найбільше
+    окреме місце — ~519 Б). Залишкові ~12.4–15.6 КБ — це пакування чисел із плаваючою комою V8 (`HeapNumber`, по 16 Б)
+    при викликах ~45 модулів бою; подальше зниження потребувало б злиття класів у плоскі `Float64Array`-буфери, що не
+    виправдано при вже досягнутих −89 %.
+  - Перевірки: знижений бюджет падає на старому `StaminaPhaseMachine` (простій 15 365 Б при бюджеті 14 800 Б;
+    відновлено байт у байт); `runFightRecordContractCheck` розширено на `TackleFailureSelector` і
+    `LineTensionCalculator`; оновлено `docs/incidents.md` (I-36 / R34).

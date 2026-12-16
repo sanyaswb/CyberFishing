@@ -1,6 +1,20 @@
 import { clampUnit, nonNegativeFinite } from "../../../engine/math/number_normalization.js";
 
 export class ReelAutoRecoveryCalculator {
+  #result = {
+    active: false,
+    blockedReason: "none",
+    retrieveSpeedMetersPerSec: 0,
+    reelMaxLoadKg: 0,
+    tensionKg: 0,
+    reelLoadRatio: 1,
+    reelEfficiency: 0,
+    recoverSpeedMetersPerSec: 0,
+    desiredRecoverMeters: 0,
+    maxRecoverByLineMeters: 0,
+    recoveredMeters: 0,
+  };
+
   calculate({
     hasReel,
     playerHoldActive,
@@ -22,65 +36,38 @@ export class ReelAutoRecoveryCalculator {
     const releasedLine = nonNegativeFinite(releasedLineMeters);
     const fishDistance = nonNegativeFinite(fishDistanceMeters);
     const maxRecoverByLineMeters = Math.max(0, releasedLine - fishDistance);
-    const reelLoadRatio = reelMaxLoad > 0
-      ? clampUnit(tension / reelMaxLoad)
-      : 1;
-    const reelEfficiency = reelMaxLoad > 0 && tension < reelMaxLoad - 0.000001
-      ? 1
-      : 0;
+    const reelLoadRatio = reelMaxLoad > 0 ? clampUnit(tension / reelMaxLoad) : 1;
+    const reelEfficiency = reelMaxLoad > 0 && tension < reelMaxLoad - 0.000001 ? 1 : 0;
     const recoverSpeedMetersPerSec = retrieveSpeed;
-    const desiredRecoverMeters =
-      recoverSpeedMetersPerSec * nonNegativeFinite(dtSec);
+    const desiredRecoverMeters = recoverSpeedMetersPerSec * nonNegativeFinite(dtSec);
 
-    const blockedReason = this.#blockedReason({
-      hasReel,
-      playerHoldActive,
-      strokeWon,
-      retrieveSpeed,
-      reelMaxLoad,
-      tension,
-      maxRecoverByLineMeters,
-      desiredRecoverMeters,
-    });
+    let blockedReason = "none";
+    if (!hasReel) blockedReason = "no_reel";
+    else if (playerHoldActive) blockedReason = "hold_active";
+    else if (strokeWon <= 0.000001) blockedReason = "no_stroke_credit";
+    else if (retrieveSpeed <= 0.000001) blockedReason = "zero_retrieve_speed";
+    else if (reelMaxLoad <= 0.000001) blockedReason = "zero_reel_load";
+    else if (tension >= reelMaxLoad - 0.000001) blockedReason = "tension_at_or_above_reel_load";
+    else if (maxRecoverByLineMeters <= 0.000001) blockedReason = "stroke_line_desync";
+    else if (desiredRecoverMeters <= 0.000001) blockedReason = "zero_recover_speed";
+
     const recoveredMeters = blockedReason === "none"
       ? Math.min(desiredRecoverMeters, strokeWon, maxRecoverByLineMeters)
       : 0;
+    const active = recoveredMeters > 0.000001;
 
-    return Object.freeze({
-      active: recoveredMeters > 0.000001,
-      blockedReason: recoveredMeters > 0.000001 ? "none" : blockedReason,
-      retrieveSpeedMetersPerSec: retrieveSpeed,
-      reelMaxLoadKg: reelMaxLoad,
-      tensionKg: tension,
-      reelLoadRatio,
-      reelEfficiency,
-      recoverSpeedMetersPerSec,
-      desiredRecoverMeters,
-      maxRecoverByLineMeters,
-      recoveredMeters,
-    });
-  }
-
-  #blockedReason({
-    hasReel,
-    playerHoldActive,
-    strokeWon,
-    retrieveSpeed,
-    reelMaxLoad,
-    tension,
-    maxRecoverByLineMeters,
-    desiredRecoverMeters,
-  }) {
-    if (!hasReel) return "no_reel";
-    if (playerHoldActive) return "hold_active";
-    if (strokeWon <= 0.000001) return "no_stroke_credit";
-    if (retrieveSpeed <= 0.000001) return "zero_retrieve_speed";
-    if (reelMaxLoad <= 0.000001) return "zero_reel_load";
-    if (tension >= reelMaxLoad - 0.000001) {
-      return "tension_at_or_above_reel_load";
-    }
-    if (maxRecoverByLineMeters <= 0.000001) return "stroke_line_desync";
-    if (desiredRecoverMeters <= 0.000001) return "zero_recover_speed";
-    return "none";
+    const out = this.#result;
+    out.active = active;
+    out.blockedReason = active ? "none" : blockedReason;
+    out.retrieveSpeedMetersPerSec = retrieveSpeed;
+    out.reelMaxLoadKg = reelMaxLoad;
+    out.tensionKg = tension;
+    out.reelLoadRatio = reelLoadRatio;
+    out.reelEfficiency = reelEfficiency;
+    out.recoverSpeedMetersPerSec = recoverSpeedMetersPerSec;
+    out.desiredRecoverMeters = desiredRecoverMeters;
+    out.maxRecoverByLineMeters = maxRecoverByLineMeters;
+    out.recoveredMeters = recoveredMeters;
+    return out;
   }
 }

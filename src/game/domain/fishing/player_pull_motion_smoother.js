@@ -2,6 +2,7 @@ export class PlayerPullMotionSmoother {
   #velocityX = 0;
   #velocityY = 0;
   #debug = this.#createDebug();
+  #axisResult = { move: 0, velocity: 0, desiredVelocity: 0, inertiaSeconds: 0 };
 
   update({
     desiredMoveX = null,
@@ -72,12 +73,12 @@ export class PlayerPullMotionSmoother {
     }
     this.#debug.inertiaSeconds = inertiaSeconds;
     this.#debug.enabled = inertiaSeconds > 0;
-    return {
-      move: actualMove,
-      velocity,
-      desiredVelocity,
-      inertiaSeconds,
-    };
+    const out = this.#axisResult;
+    out.move = actualMove;
+    out.velocity = velocity;
+    out.desiredVelocity = desiredVelocity;
+    out.inertiaSeconds = inertiaSeconds;
+    return out;
   }
 
   reconcileAxis({

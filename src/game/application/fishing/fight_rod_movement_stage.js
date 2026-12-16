@@ -19,6 +19,8 @@ export class FightRodMovementStage {
   #emptyObject = Object.freeze({});
   #lineStateBeforePull = {};
   #lineStateAfterPull = {};
+  #prePullStrokeDistanceFrame = {};
+  #postPullStrokeDistanceFrame = {};
   #strokeCalcIn = { previousDistanceMeters: 0, currentDistanceMeters: 0, reasonPrefix: "line_distance" };
   #recoverableIn = { releasedMeters: 0, fishDistanceMeters: 0 };
   #rodPullSysIn = {};
@@ -124,6 +126,7 @@ export class FightRodMovementStage {
       lineStateBeforeFishMotion?.distanceMeters ?? lineStateBeforePull.distanceMeters,
       lineStateBeforePull.distanceMeters,
       "pre_player",
+      this.#prePullStrokeDistanceFrame,
     );
     const recIn = this.#recoverableIn;
     recIn.releasedMeters = lineStateBeforePull.releasedMeters;
@@ -289,6 +292,7 @@ export class FightRodMovementStage {
       previousLineState?.distanceMeters,
       currentLineState?.distanceMeters,
       "player_frame",
+      this.#postPullStrokeDistanceFrame,
     );
     const rdIn = this.#recordDistanceIn;
     rdIn.gainedMeters = frame.gainedMeters;
@@ -305,12 +309,13 @@ export class FightRodMovementStage {
     previousDistanceMeters,
     currentDistanceMeters,
     reasonPrefix = "line_distance",
+    out = null,
   ) {
     const calcIn = this.#strokeCalcIn;
     calcIn.previousDistanceMeters = previousDistanceMeters;
     calcIn.currentDistanceMeters = currentDistanceMeters;
     calcIn.reasonPrefix = reasonPrefix;
-    return this.#rodStrokeDistanceTracker.calculate(calcIn);
+    return this.#rodStrokeDistanceTracker.calculate(calcIn, out);
   }
 
   #calculateHoldReelRecoverMoveMeters(

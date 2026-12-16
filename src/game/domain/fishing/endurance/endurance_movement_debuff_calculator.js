@@ -2,35 +2,41 @@ import { clampUnit } from "../../../../engine/math/number_normalization.js";
 
 export class EnduranceMovementDebuffCalculator {
   static DEFAULT_RADIAL_RANGE = Object.freeze([0.35, 1]);
+  #emptyObject = Object.freeze({});
+  #inactiveResult = {
+    enabled: false,
+    active: false,
+    enduranceProgress: 0,
+    debuffPower: 0,
+    baseRadialRange: null,
+    directionEnabled: false,
+    exhaustedRadialRange: null,
+    radialRangeOverride: null,
+    behaviorWeightMultipliers: Object.freeze({}),
+  };
 
   calculate({
     phase = "stamina",
     currentExhaustion = 0,
     maxEndurance = 0,
     baseRadialRange = null,
-    config = {},
+    config = null,
   } = {}) {
-    const enabled = config?.enabled === true;
-    const active = enabled && String(phase || "").toLowerCase() === "exhaustion";
+    const cfg = config || this.#emptyObject;
+    const enabled = cfg.enabled === true;
+    const isExhaustion = phase === "exhaustion" ||
+      (typeof phase === "string" && phase !== "stamina" && phase.toLowerCase() === "exhaustion");
+    const active = enabled && isExhaustion;
     if (!active) {
-      return Object.freeze({
-        enabled,
-        active: false,
-        enduranceProgress: 0,
-        debuffPower: 0,
-        baseRadialRange: null,
-        directionEnabled: false,
-        exhaustedRadialRange: null,
-        radialRangeOverride: null,
-        behaviorWeightMultipliers: Object.freeze({}),
-      });
+      this.#inactiveResult.enabled = enabled;
+      return this.#inactiveResult;
     }
 
     const enduranceProgress = this.#calculateProgress({
       currentExhaustion,
       maxEndurance,
     });
-    const curvePower = this.#positive(config.curvePower, 1);
+    const curvePower = this.#positive(cfg.curvePower, 1);
     const debuffPower = Math.pow(enduranceProgress, curvePower);
     const resolvedBaseRadialRange = this.#normalizeRange(
       baseRadialRange,
@@ -39,18 +45,18 @@ export class EnduranceMovementDebuffCalculator {
     const radialRangeOverride = this.#calculateRadialRangeOverride({
       baseRadialRange: resolvedBaseRadialRange,
       debuffPower,
-      config: config.direction || {},
+      config: cfg.direction || this.#emptyObject,
     });
     const exhaustedRadialRange =
-      config.direction?.enabled === true
+      cfg.direction?.enabled === true
         ? this.#normalizeRange(
-            config.direction.exhaustedRadialRange,
+            cfg.direction.exhaustedRadialRange,
             resolvedBaseRadialRange,
           )
         : null;
     const behaviorWeightMultipliers = this.#calculateBehaviorWeightMultipliers({
       debuffPower,
-      config: config.behaviorWeights || {},
+      config: cfg.behaviorWeights || this.#emptyObject,
     });
 
     return Object.freeze({
@@ -59,7 +65,7 @@ export class EnduranceMovementDebuffCalculator {
       enduranceProgress,
       debuffPower,
       baseRadialRange: Object.freeze([...resolvedBaseRadialRange]),
-      directionEnabled: config.direction?.enabled === true,
+      directionEnabled: cfg.direction?.enabled === true,
       exhaustedRadialRange: exhaustedRadialRange
         ? Object.freeze([...exhaustedRadialRange])
         : null,

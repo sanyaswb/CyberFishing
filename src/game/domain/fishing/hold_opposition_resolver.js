@@ -1,29 +1,32 @@
 import { nonNegativeFinite } from "../../../engine/math/number_normalization.js";
 
 export class HoldOppositionResolver {
+  #emptyObject = Object.freeze({});
+  #result = { direction: "away", ratio: 1, forceKg: 0 };
+
   resolve({
     activeRodHoldKg = 0,
     fishDirectionState = "away",
     directionConfig,
   } = {}) {
-    const config = directionConfig || {};
-    const ratioByDirection = {
-      toward_player: this.#ratio(
-        config.towardPlayerHoldOppositionRatio,
-        0,
-      ),
-      side: this.#ratio(config.sideHoldOppositionRatio, 0.35),
-      away: this.#ratio(config.awayHoldOppositionRatio, 1),
-    };
-    const direction = Object.hasOwn(ratioByDirection, fishDirectionState)
-      ? fishDirectionState
-      : "away";
-    const ratio = ratioByDirection[direction];
-    return Object.freeze({
-      direction,
-      ratio,
-      forceKg: nonNegativeFinite(activeRodHoldKg) * ratio,
-    });
+    const config = directionConfig || this.#emptyObject;
+    let direction;
+    let ratio;
+    if (fishDirectionState === "toward_player") {
+      direction = "toward_player";
+      ratio = this.#ratio(config.towardPlayerHoldOppositionRatio, 0);
+    } else if (fishDirectionState === "side") {
+      direction = "side";
+      ratio = this.#ratio(config.sideHoldOppositionRatio, 0.35);
+    } else {
+      direction = "away";
+      ratio = this.#ratio(config.awayHoldOppositionRatio, 1);
+    }
+    const out = this.#result;
+    out.direction = direction;
+    out.ratio = ratio;
+    out.forceKg = nonNegativeFinite(activeRodHoldKg) * ratio;
+    return out;
   }
 
   #ratio(value, fallback) {

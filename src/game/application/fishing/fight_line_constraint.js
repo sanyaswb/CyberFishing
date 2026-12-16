@@ -7,10 +7,23 @@ export class FightLineConstraint {
   #lineConstraintStateResolver = new LineConstraintStateResolver();
   #config;
   #physicsConfig;
+  #emptyObject = Object.freeze({});
+  #payoutContext = {
+    lineHasReserve: false,
+    dragCanPayout: false,
+    dragPayoutBlocked: false,
+    dragOpen: false,
+    dragSlipResolved: false,
+    payoutOccurred: false,
+    payoutBlockedReason: "none",
+    reason: "none",
+  };
+  #resolveIn = { lineState: null, payoutContext: null, config: null };
 
   constructor({ config, physicsConfig }) {
     this.#config = config;
     this.#physicsConfig = physicsConfig;
+    this.#resolveIn.payoutContext = this.#payoutContext;
   }
 
   resolveLineConstraintState({
@@ -19,18 +32,12 @@ export class FightLineConstraint {
     fishRetrieveResult,
     payoutResult = null,
     config = null,
-  } = {}) {
-    const payoutContext = this.#buildLinePayoutContext({
-      lineState,
-      dragContext,
-      fishRetrieveResult,
-      payoutResult,
-    });
-    return this.#lineConstraintStateResolver.resolve({
-      lineState,
-      payoutContext,
-      config: this.#getLineConstraintConfig(config),
-    });
+  } = {}, out = null) {
+    this.#writeLinePayoutContext(lineState, dragContext, fishRetrieveResult, payoutResult);
+    const rIn = this.#resolveIn;
+    rIn.lineState = lineState;
+    rIn.config = this.#getLineConstraintConfig(config);
+    return this.#lineConstraintStateResolver.resolve(rIn, out);
   }
 
   #getLineConstraintConfig(config = null) {
@@ -48,16 +55,11 @@ export class FightLineConstraint {
     return (
       this.#physicsConfig?.getRodControlConfig?.()?.lineConstraint ||
       this.#getRuntimePhysicsConfig()?.fight?.rodControl?.lineConstraint ||
-      {}
+      this.#emptyObject
     );
   }
 
-  #buildLinePayoutContext({
-    lineState,
-    dragContext,
-    fishRetrieveResult,
-    payoutResult,
-  }) {
+  #writeLinePayoutContext(lineState, dragContext, fishRetrieveResult, payoutResult) {
     const lineHasReserve = hasLineReserve(lineState);
     const dragSupported = !!dragContext?.dragSupported;
     const dragLocked = dragContext?.dragLocked !== false;
@@ -68,27 +70,25 @@ export class FightLineConstraint {
       dragSupported &&
       !dragLocked &&
       (dragOpen || dragSlipResolved);
-    const dragPayoutBlocked =
-      lineHasReserve && !dragCanPayout;
+    const dragPayoutBlocked = lineHasReserve && !dragCanPayout;
 
-    return Object.freeze({
-      lineHasReserve,
-      dragCanPayout,
-      dragPayoutBlocked,
-      dragOpen,
-      dragSlipResolved,
-      payoutOccurred: payoutResult?.didSlip === true,
-      payoutBlockedReason:
-        payoutResult?.releaseBlockedReason || "none",
-      reason: !lineHasReserve
-        ? "spool_empty"
-        : dragCanPayout
-          ? "none"
-          : "drag_holding",
-    });
+    const ctx = this.#payoutContext;
+    ctx.lineHasReserve = lineHasReserve;
+    ctx.dragCanPayout = dragCanPayout;
+    ctx.dragPayoutBlocked = dragPayoutBlocked;
+    ctx.dragOpen = dragOpen;
+    ctx.dragSlipResolved = dragSlipResolved;
+    ctx.payoutOccurred = payoutResult?.didSlip === true;
+    ctx.payoutBlockedReason = payoutResult?.releaseBlockedReason || "none";
+    ctx.reason = !lineHasReserve
+      ? "spool_empty"
+      : dragCanPayout
+        ? "none"
+        : "drag_holding";
+    return ctx;
   }
 
   #getRuntimePhysicsConfig() {
-    return this.#config.physics || {};
+    return this.#config.physics || this.#emptyObject;
   }
 }

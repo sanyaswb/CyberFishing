@@ -11,6 +11,89 @@ export class StaminaPhaseMachine {
   #transitionResolver;
   #staminaRecoveryFromExhaustionActive = false;
   #staminaNoInputElapsedMs = 0;
+  // Spec 192: producer-owned frame and scratch inputs, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #pressureIn = {
+    rodHoldKg: 0,
+    reelHoldKg: 0,
+    controlKg: 0,
+    controlExhausted: false,
+    fishLateralContext: null,
+    controlDirectionX: 0,
+    config: null,
+  };
+  #drainIn = {
+    playerStaminaPressureKg: 0,
+    fishStaminaResistanceKg: 0,
+    pressureThresholdKg: 0.01,
+    baseDrainPerSecond: 0,
+    dtSec: 0,
+    config: null,
+  };
+  #regenIn = {
+    recoveryAllowed: false,
+    playerFatigueProgress: 0,
+    lineAngleDeg: 0,
+    baseRegenPerSecond: 0,
+    dtSec: 0,
+    config: null,
+  };
+  #transitionIn = {
+    phase: "stamina",
+    currentStamina: 0,
+    maxStamina: 1,
+    playerFatigueProgress: 0,
+    controlExhausted: false,
+    staminaNoInputRecoveryReady: false,
+    recoveryTrigger: "none",
+    staminaRecoveryFromExhaustionActive: false,
+    config: null,
+  };
+  #frame = {
+    source: "simplified_stamina_model",
+    staminaModelMode: "simplified",
+    phase: "stamina",
+    nextPhase: "stamina",
+    staminaMode: "idle",
+    staminaBefore: 0,
+    staminaAfter: 0,
+    staminaDelta: 0,
+    currentStamina: 0,
+    maxStamina: 1,
+    playerStaminaPressureKg: 0,
+    fishStaminaResistanceKg: 0,
+    pressureThresholdKg: 0.01,
+    pressureActive: false,
+    drainPerSecond: 0,
+    staminaDrain: 0,
+    regenPerSecond: 0,
+    staminaRegen: 0,
+    playerAdvantageRatio: 0,
+    clampedAdvantageRatio: 0,
+    drainMultiplier: 0,
+    lateralEdgeRatio: 0,
+    fishSide: "center",
+    expectedControlDirectionToCenter: 0,
+    holdDrainMultiplier: 1,
+    controlDrainMultiplier: 0,
+    controlCenteringFactor: 0,
+    controlDirectionState: "neutral",
+    rodHoldStaminaPressureKg: 0,
+    reelHoldStaminaPressureKg: 0,
+    controlStaminaPressureKg: 0,
+    angleRegenMultiplier: 1,
+    fatigueRegenMultiplier: 1,
+    playerFatigueProgress: 0,
+    playerFatigueFull: false,
+    rawStaminaInputActive: false,
+    staminaNoInputElapsedMs: 0,
+    staminaNoInputTimeoutMs: 5000,
+    staminaNoInputRecoveryReady: false,
+    staminaRecoveryTrigger: "none",
+    transitionReason: "none",
+    phaseReturnThreshold: 0,
+    staminaRecoveryFromExhaustionActive: false,
+  };
 
   constructor({
     pressureResolver = new StaminaPressureResolver(),
@@ -37,53 +120,65 @@ export class StaminaPhaseMachine {
     reelHoldKg = 0,
     controlKg = 0,
     controlExhausted = false,
-    fishLateralContext = {},
+    fishLateralContext = null,
     controlDirectionX = 0,
     rawStaminaInputActive = false,
     fishStaminaResistanceKg = 0,
     playerFatigueProgress = 0,
     lineAngleDeg = 0,
     dtSec = 0,
-    config = {},
+    config = null,
   } = {}) {
-    const resolvedPhase = this.#normalizePhase(phase);
-    const mechanics = config || {};
-    const pressureConfig = mechanics.pressure || {};
-    const drainConfig = mechanics.drain || {};
-    const regenConfig = mechanics.regen || {};
-    const pressureFrame = this.#pressureResolver.resolve({
-      rodHoldKg,
-      reelHoldKg,
-      controlKg,
-      controlExhausted,
-      fishLateralContext,
-      controlDirectionX,
-      config: pressureConfig,
-    });
-    const pressureThresholdKg = nonNegativeOr(
-      pressureConfig.thresholdKg,
-      0.01,
-    );
+    const resolvedPhase = phase === "exhaustion"
+      ? "exhaustion"
+      : phase === "stamina" || !phase
+        ? "stamina"
+        : String(phase).trim().toLowerCase() === "exhaustion"
+          ? "exhaustion"
+          : "stamina";
+    const mechanics = config || this.#emptyObject;
+    const pressureConfig = mechanics.pressure || this.#emptyObject;
+    const drainConfig = mechanics.drain || this.#emptyObject;
+    const regenConfig = mechanics.regen || this.#emptyObject;
+
+    const pIn = this.#pressureIn;
+    pIn.rodHoldKg = rodHoldKg;
+    pIn.reelHoldKg = reelHoldKg;
+    pIn.controlKg = controlKg;
+    pIn.controlExhausted = controlExhausted;
+    pIn.fishLateralContext = fishLateralContext || this.#emptyObject;
+    pIn.controlDirectionX = controlDirectionX;
+    pIn.config = pressureConfig;
+    const pressureFrame = this.#pressureResolver.resolve(pIn);
+
+    const pressureThresholdKg = nonNegativeOr(pressureConfig.thresholdKg, 0.01);
     const playerFatigue = clampUnitFinite(playerFatigueProgress);
-    const playerFatigueFull =
-      playerFatigue >= 1;
-    const noInputFrame = this.#updateNoInputState({
-      phase: resolvedPhase,
-      rawStaminaInputActive,
-      dtSec,
-      config: regenConfig.afterExhaustion?.inactivityRecovery || {},
-    });
-    const recoveryTrigger = this.#resolveRecoveryTrigger({
-      playerFatigueFull,
-      controlExhausted,
-      noInputRecoveryReady: noInputFrame.staminaNoInputRecoveryReady,
-      alreadyRecovering: this.#staminaRecoveryFromExhaustionActive,
-    });
+    const playerFatigueFull = playerFatigue >= 1;
+
+    const inactivityCfg = regenConfig.afterExhaustion?.inactivityRecovery || this.#emptyObject;
+    const inactivityEnabled = inactivityCfg.enabled === true;
+    const noInputTimeoutMs = nonNegativeOr(inactivityCfg.noInputTimeoutMs, 5000);
+    if (resolvedPhase !== "exhaustion" || rawStaminaInputActive === true) {
+      this.#staminaNoInputElapsedMs = 0;
+    } else {
+      this.#staminaNoInputElapsedMs += nonNegativeOr(dtSec) * 1000;
+    }
+    const noInputRecoveryReady =
+      inactivityEnabled && this.#staminaNoInputElapsedMs >= noInputTimeoutMs;
+
+    const recoveryTrigger = playerFatigueFull
+      ? "fatigue_full"
+      : controlExhausted === true
+        ? "control_exhausted"
+        : noInputRecoveryReady
+          ? "no_input_timeout"
+          : this.#staminaRecoveryFromExhaustionActive
+            ? "already_recovering"
+            : "none";
     const recoveryFromExhaustionAllowed = recoveryTrigger !== "none";
-    const pressureActive =
-      pressureFrame.playerStaminaPressureKg > pressureThresholdKg;
-    const beforeExhaustion = regenConfig.beforeExhaustion || {};
-    const afterExhaustion = regenConfig.afterExhaustion || {};
+    const pressureActive = pressureFrame.playerStaminaPressureKg > pressureThresholdKg;
+    const beforeExhaustion = regenConfig.beforeExhaustion || this.#emptyObject;
+    const afterExhaustion = regenConfig.afterExhaustion || this.#emptyObject;
     const canDrain =
       resolvedPhase === "stamina" &&
       pressureActive &&
@@ -93,38 +188,32 @@ export class StaminaPhaseMachine {
         ? false
         : resolvedPhase === "stamina"
           ? (
-              (
-                beforeExhaustion.immediateOnNoPressure !== false &&
-                !pressureActive
-              ) ||
-              (
-                beforeExhaustion.allowWhenPlayerFatigueFull !== false &&
-                playerFatigueFull
-              )
+              (beforeExhaustion.immediateOnNoPressure !== false && !pressureActive) ||
+              (beforeExhaustion.allowWhenPlayerFatigueFull !== false && playerFatigueFull)
             )
           : (
-              (
-                afterExhaustion.allowOnlyWhenPlayerFatigueFull !== false &&
-                recoveryFromExhaustionAllowed
-              ) ||
+              (afterExhaustion.allowOnlyWhenPlayerFatigueFull !== false && recoveryFromExhaustionAllowed) ||
               this.#staminaRecoveryFromExhaustionActive
             );
-    const drainFrame = this.#drainCalculator.calculate({
-      playerStaminaPressureKg: pressureFrame.playerStaminaPressureKg,
-      fishStaminaResistanceKg,
-      pressureThresholdKg,
-      baseDrainPerSecond: drainConfig.baseDrainPerSecond,
-      dtSec,
-      config: drainConfig,
-    });
-    const regenFrame = this.#regenCalculator.calculate({
-      recoveryAllowed,
-      playerFatigueProgress: playerFatigue,
-      lineAngleDeg,
-      baseRegenPerSecond: regenConfig.baseRegenPerSecond,
-      dtSec,
-      config: regenConfig,
-    });
+
+    const dIn = this.#drainIn;
+    dIn.playerStaminaPressureKg = pressureFrame.playerStaminaPressureKg;
+    dIn.fishStaminaResistanceKg = fishStaminaResistanceKg;
+    dIn.pressureThresholdKg = pressureThresholdKg;
+    dIn.baseDrainPerSecond = drainConfig.baseDrainPerSecond;
+    dIn.dtSec = dtSec;
+    dIn.config = drainConfig;
+    const drainFrame = this.#drainCalculator.calculate(dIn);
+
+    const rIn = this.#regenIn;
+    rIn.recoveryAllowed = recoveryAllowed;
+    rIn.playerFatigueProgress = playerFatigue;
+    rIn.lineAngleDeg = lineAngleDeg;
+    rIn.baseRegenPerSecond = regenConfig.baseRegenPerSecond;
+    rIn.dtSec = dtSec;
+    rIn.config = regenConfig;
+    const regenFrame = this.#regenCalculator.calculate(rIn);
+
     const staminaBefore = nonNegativeOr(currentStamina);
     const max = Math.max(0.001, nonNegativeOr(maxStamina, 1));
     const staminaMode = canDrain && drainFrame.shouldDrain
@@ -139,109 +228,64 @@ export class StaminaPhaseMachine {
           ? regenFrame.staminaRegen
           : 0;
     const staminaAfter = Math.max(0, Math.min(max, staminaBefore + staminaDelta));
-    const transitionFrame = this.#transitionResolver.resolve({
-      phase: resolvedPhase,
-      currentStamina: staminaAfter,
-      maxStamina: max,
-      playerFatigueProgress: playerFatigue,
-      controlExhausted,
-      staminaNoInputRecoveryReady: noInputFrame.staminaNoInputRecoveryReady,
-      recoveryTrigger,
-      staminaRecoveryFromExhaustionActive:
-        this.#staminaRecoveryFromExhaustionActive || staminaMode === "regen",
-      config: mechanics,
-    });
+
+    const tIn = this.#transitionIn;
+    tIn.phase = resolvedPhase;
+    tIn.currentStamina = staminaAfter;
+    tIn.maxStamina = max;
+    tIn.playerFatigueProgress = playerFatigue;
+    tIn.controlExhausted = controlExhausted;
+    tIn.staminaNoInputRecoveryReady = noInputRecoveryReady;
+    tIn.recoveryTrigger = recoveryTrigger;
+    tIn.staminaRecoveryFromExhaustionActive =
+      this.#staminaRecoveryFromExhaustionActive || staminaMode === "regen";
+    tIn.config = mechanics;
+    const transitionFrame = this.#transitionResolver.resolve(tIn);
     this.#staminaRecoveryFromExhaustionActive =
       transitionFrame.staminaRecoveryFromExhaustionActive === true;
 
-    return Object.freeze({
-      source: "simplified_stamina_model",
-      staminaModelMode: "simplified",
-      phase: resolvedPhase,
-      nextPhase: transitionFrame.nextPhase,
-      staminaMode,
-      staminaBefore,
-      staminaAfter,
-      staminaDelta,
-      currentStamina: staminaBefore,
-      maxStamina: max,
-      playerStaminaPressureKg: pressureFrame.playerStaminaPressureKg,
-      fishStaminaResistanceKg: nonNegativeOr(fishStaminaResistanceKg),
-      pressureThresholdKg,
-      pressureActive,
-      drainPerSecond: staminaMode === "drain" ? drainFrame.drainPerSecond : 0,
-      staminaDrain: staminaMode === "drain" ? drainFrame.staminaDrain : 0,
-      regenPerSecond: staminaMode === "regen" ? regenFrame.regenPerSecond : 0,
-      staminaRegen: staminaMode === "regen" ? regenFrame.staminaRegen : 0,
-      playerAdvantageRatio: drainFrame.playerAdvantageRatio,
-      clampedAdvantageRatio: drainFrame.clampedAdvantageRatio,
-      drainMultiplier: drainFrame.drainMultiplier,
-      lateralEdgeRatio: pressureFrame.lateralEdgeRatio,
-      fishSide: pressureFrame.fishSide,
-      expectedControlDirectionToCenter:
-        pressureFrame.expectedControlDirectionToCenter,
-      holdDrainMultiplier: pressureFrame.holdDrainMultiplier,
-      controlDrainMultiplier: pressureFrame.controlDrainMultiplier,
-      controlCenteringFactor: pressureFrame.controlCenteringFactor,
-      controlDirectionState: pressureFrame.controlDirectionState,
-      rodHoldStaminaPressureKg: pressureFrame.rodHoldStaminaPressureKg,
-      reelHoldStaminaPressureKg: pressureFrame.reelHoldStaminaPressureKg,
-      controlStaminaPressureKg: pressureFrame.controlStaminaPressureKg,
-      angleRegenMultiplier: regenFrame.angleRegenMultiplier,
-      fatigueRegenMultiplier: regenFrame.fatigueRegenMultiplier,
-      playerFatigueProgress: playerFatigue,
-      playerFatigueFull,
-      rawStaminaInputActive: rawStaminaInputActive === true,
-      staminaNoInputElapsedMs: noInputFrame.staminaNoInputElapsedMs,
-      staminaNoInputTimeoutMs: noInputFrame.staminaNoInputTimeoutMs,
-      staminaNoInputRecoveryReady:
-        noInputFrame.staminaNoInputRecoveryReady,
-      staminaRecoveryTrigger: recoveryTrigger,
-      transitionReason: transitionFrame.transitionReason,
-      phaseReturnThreshold: transitionFrame.phaseReturnThreshold,
-      staminaRecoveryFromExhaustionActive:
-        this.#staminaRecoveryFromExhaustionActive,
-    });
-  }
-
-  #updateNoInputState({
-    phase,
-    rawStaminaInputActive,
-    dtSec,
-    config,
-  }) {
-    const enabled = config.enabled === true;
-    const timeoutMs = nonNegativeOr(config.noInputTimeoutMs, 5000);
-    if (phase !== "exhaustion") {
-      this.#staminaNoInputElapsedMs = 0;
-    } else if (rawStaminaInputActive === true) {
-      this.#staminaNoInputElapsedMs = 0;
-    } else {
-      this.#staminaNoInputElapsedMs += nonNegativeOr(dtSec) * 1000;
-    }
-    return Object.freeze({
-      staminaNoInputElapsedMs: this.#staminaNoInputElapsedMs,
-      staminaNoInputTimeoutMs: timeoutMs,
-      staminaNoInputRecoveryReady:
-        enabled && this.#staminaNoInputElapsedMs >= timeoutMs,
-    });
-  }
-
-  #resolveRecoveryTrigger({
-    playerFatigueFull,
-    controlExhausted,
-    noInputRecoveryReady,
-    alreadyRecovering,
-  }) {
-    if (playerFatigueFull === true) return "fatigue_full";
-    if (controlExhausted === true) return "control_exhausted";
-    if (noInputRecoveryReady === true) return "no_input_timeout";
-    if (alreadyRecovering === true) return "already_recovering";
-    return "none";
-  }
-
-  #normalizePhase(value) {
-    const text = String(value || "stamina").trim().toLowerCase();
-    return text === "exhaustion" ? "exhaustion" : "stamina";
+    const out = this.#frame;
+    out.phase = resolvedPhase;
+    out.nextPhase = transitionFrame.nextPhase;
+    out.staminaMode = staminaMode;
+    out.staminaBefore = staminaBefore;
+    out.staminaAfter = staminaAfter;
+    out.staminaDelta = staminaDelta;
+    out.currentStamina = staminaBefore;
+    out.maxStamina = max;
+    out.playerStaminaPressureKg = pressureFrame.playerStaminaPressureKg;
+    out.fishStaminaResistanceKg = nonNegativeOr(fishStaminaResistanceKg);
+    out.pressureThresholdKg = pressureThresholdKg;
+    out.pressureActive = pressureActive;
+    out.drainPerSecond = staminaMode === "drain" ? drainFrame.drainPerSecond : 0;
+    out.staminaDrain = staminaMode === "drain" ? drainFrame.staminaDrain : 0;
+    out.regenPerSecond = staminaMode === "regen" ? regenFrame.regenPerSecond : 0;
+    out.staminaRegen = staminaMode === "regen" ? regenFrame.staminaRegen : 0;
+    out.playerAdvantageRatio = drainFrame.playerAdvantageRatio;
+    out.clampedAdvantageRatio = drainFrame.clampedAdvantageRatio;
+    out.drainMultiplier = drainFrame.drainMultiplier;
+    out.lateralEdgeRatio = pressureFrame.lateralEdgeRatio;
+    out.fishSide = pressureFrame.fishSide;
+    out.expectedControlDirectionToCenter = pressureFrame.expectedControlDirectionToCenter;
+    out.holdDrainMultiplier = pressureFrame.holdDrainMultiplier;
+    out.controlDrainMultiplier = pressureFrame.controlDrainMultiplier;
+    out.controlCenteringFactor = pressureFrame.controlCenteringFactor;
+    out.controlDirectionState = pressureFrame.controlDirectionState;
+    out.rodHoldStaminaPressureKg = pressureFrame.rodHoldStaminaPressureKg;
+    out.reelHoldStaminaPressureKg = pressureFrame.reelHoldStaminaPressureKg;
+    out.controlStaminaPressureKg = pressureFrame.controlStaminaPressureKg;
+    out.angleRegenMultiplier = regenFrame.angleRegenMultiplier;
+    out.fatigueRegenMultiplier = regenFrame.fatigueRegenMultiplier;
+    out.playerFatigueProgress = playerFatigue;
+    out.playerFatigueFull = playerFatigueFull;
+    out.rawStaminaInputActive = rawStaminaInputActive === true;
+    out.staminaNoInputElapsedMs = this.#staminaNoInputElapsedMs;
+    out.staminaNoInputTimeoutMs = noInputTimeoutMs;
+    out.staminaNoInputRecoveryReady = noInputRecoveryReady;
+    out.staminaRecoveryTrigger = recoveryTrigger;
+    out.transitionReason = transitionFrame.transitionReason;
+    out.phaseReturnThreshold = transitionFrame.phaseReturnThreshold;
+    out.staminaRecoveryFromExhaustionActive = this.#staminaRecoveryFromExhaustionActive;
+    return out;
   }
 }

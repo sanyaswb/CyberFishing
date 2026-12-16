@@ -63,15 +63,16 @@ const finalStage = new FightLandingTensionStage({ config: {}, physicsConfig: {
 const frameArgs = { ...args, stressSystem: stress };
 near(finalStage.calculateTension(frameArgs).tensionKg, finalStage.calculateTension(frameArgs).tensionKg);
 const final = finalStage.updateTension(frameArgs);
+const finalTensionKg = final.tensionKg;
 near(final.rodSideReliefKg, first);
-near(stress.getDiagnostics().effectiveTensionKg, final.tensionKg);
+near(stress.getDiagnostics().effectiveTensionKg, finalTensionKg);
 assert.ok(stress.getFightFrame().rodStressRatio < 0.8, "relief affects real tackle stress, not just the visible bar");
 const next = finalStage.updateTension(frameArgs);
-assert.ok(next.tensionKg < final.tensionKg, "continuous movement accumulates relief");
+assert.ok(next.tensionKg < finalTensionKg, "continuous movement accumulates relief");
 const stopped = finalStage.updateTension({ ...frameArgs, rodMotion: { ...args.rodMotion, deltaPx: 0 } });
 assert.equal(stopped.rodSideReliefKg, 0); assert.equal(stopped.tensionKg, 8);
 assert.equal(stress.getDiagnostics().effectiveTensionKg, 8);
-near(finalStage.updateTension(frameArgs).tensionKg, final.tensionKg, "new motion starts a new compensation interval");
+near(finalStage.updateTension(frameArgs).tensionKg, finalTensionKg, "new motion starts a new compensation interval");
 
 // A sideways rod move pulls the line, and with it the float's bottom, to that side without retrieving or changing
 // hook depth; the drawn pose leans the tip the other way and settles when the rod stops (spec 127).

@@ -3,6 +3,24 @@ import { clampUnitFinite, nonNegativeOr } from "../../../../engine/math/number_n
 
 export class StaminaPressureResolver {
   #lateralPositionResolver;
+  #emptyObject = Object.freeze({});
+  #lateralIn = { fishLateralOffsetPx: 0, maxAllowedLateralOffsetPx: 0, angleRatio: 0, config: null };
+  #result = {
+    playerStaminaPressureKg: 0,
+    rodHoldStaminaPressureKg: 0,
+    reelHoldStaminaPressureKg: 0,
+    controlStaminaPressureKg: 0,
+    holdDrainMultiplier: 1,
+    controlDrainMultiplier: 1,
+    controlCenteringFactor: 1,
+    lateralEdgeRatio: 0,
+    fishSide: "center",
+    expectedControlDirectionToCenter: 0,
+    controlDirectionState: "neutral",
+    controlExhausted: false,
+    fishLateralOffsetPx: 0,
+    maxAllowedLateralOffsetPx: 0,
+  };
 
   constructor({
     lateralPositionResolver = new StaminaLateralPositionResolver(),
@@ -15,119 +33,91 @@ export class StaminaPressureResolver {
     reelHoldKg = 0,
     controlKg = 0,
     controlExhausted = false,
-    fishLateralContext = {},
+    fishLateralContext = null,
     controlDirectionX = 0,
-    config = {},
+    config = null,
   } = {}) {
-    const pressureConfig = config || {};
-    const inputWeights = pressureConfig.inputWeights || {};
-    const lateralWeights = pressureConfig.lateralPositionWeights || {};
-    const directionConfig = pressureConfig.controlDirection || {};
-    const lateralFrame = this.#lateralPositionResolver.resolve({
-      fishLateralOffsetPx:
-        fishLateralContext.fishLateralOffsetPx ??
-        fishLateralContext.fishOffsetX,
-      maxAllowedLateralOffsetPx:
-        fishLateralContext.maxAllowedLateralOffsetPx ??
-        fishLateralContext.maxOffsetPx,
-      angleRatio: fishLateralContext.angleRatio,
-      config: directionConfig,
-    });
+    const pressureConfig = config || this.#emptyObject;
+    const inputWeights = pressureConfig.inputWeights || this.#emptyObject;
+    const lateralWeights = pressureConfig.lateralPositionWeights || this.#emptyObject;
+    const directionConfig = pressureConfig.controlDirection || this.#emptyObject;
+    const lateralCtx = fishLateralContext || this.#emptyObject;
+    const latIn = this.#lateralIn;
+    latIn.fishLateralOffsetPx = lateralCtx.fishLateralOffsetPx ?? lateralCtx.fishOffsetX;
+    latIn.maxAllowedLateralOffsetPx = lateralCtx.maxAllowedLateralOffsetPx ?? lateralCtx.maxOffsetPx;
+    latIn.angleRatio = lateralCtx.angleRatio;
+    latIn.config = directionConfig;
+    const lateralFrame = this.#lateralPositionResolver.resolve(latIn);
+
     const edgeCurve = Math.pow(
       lateralFrame.lateralEdgeRatio,
       Math.max(0.001, nonNegativeOr(lateralWeights.curvePower, 1)),
     );
-    const holdDrainMultiplier =
-      lateralWeights.enabled === false
-        ? 1
-        : this.#lerp(
-            nonNegativeOr(lateralWeights.centerHoldMultiplier, 1),
-            nonNegativeOr(lateralWeights.edgeHoldMultiplier, 0.1),
-            edgeCurve,
-          );
-    const controlDrainMultiplier =
-      lateralWeights.enabled === false
-        ? 1
-        : this.#lerp(
-            nonNegativeOr(lateralWeights.centerControlMultiplier, 0.1),
-            nonNegativeOr(lateralWeights.edgeControlMultiplier, 1),
-            edgeCurve,
-          );
-    const directionFrame = this.#resolveControlDirection({
-      inputDirectionX: controlDirectionX,
-      lateralFrame,
-      config: directionConfig,
-    });
+    const clampedEdge = clampUnitFinite(edgeCurve);
+    let holdDrainMultiplier = 1;
+    let controlDrainMultiplier = 1;
+    if (lateralWeights.enabled !== false) {
+      const cHold = nonNegativeOr(lateralWeights.centerHoldMultiplier, 1);
+      const eHold = nonNegativeOr(lateralWeights.edgeHoldMultiplier, 0.1);
+      holdDrainMultiplier = cHold + (eHold - cHold) * clampedEdge;
+      const cCtrl = nonNegativeOr(lateralWeights.centerControlMultiplier, 0.1);
+      const eCtrl = nonNegativeOr(lateralWeights.edgeControlMultiplier, 1);
+      controlDrainMultiplier = cCtrl + (eCtrl - cCtrl) * clampedEdge;
+    }
+
+    let controlCenteringFactor;
+    let controlDirectionState;
+    if (directionConfig.enabled === false) {
+      controlCenteringFactor = 1;
+      controlDirectionState = "disabled";
+    } else {
+      const inputDirection = Math.sign(Number(controlDirectionX) || 0);
+      const expectedDirection = lateralFrame.expectedControlDirectionToCenter;
+      if (expectedDirection === 0) {
+        controlCenteringFactor = nonNegativeOr(directionConfig.neutralMultiplier, 0.5);
+        controlDirectionState = "neutral";
+      } else if (inputDirection === 0) {
+        controlCenteringFactor = nonNegativeOr(directionConfig.neutralMultiplier, 0.5);
+        controlDirectionState = "no_input";
+      } else if (inputDirection === expectedDirection) {
+        controlCenteringFactor = nonNegativeOr(directionConfig.centeringMultiplier, 1);
+        controlDirectionState = "centering";
+      } else {
+        controlCenteringFactor = nonNegativeOr(directionConfig.wrongDirectionMultiplier, 0.15);
+        controlDirectionState = "wrong";
+      }
+    }
+
     const disabledByFatigue = controlExhausted === true;
     const rodHoldPressureKg = disabledByFatigue
       ? 0
-      : nonNegativeOr(rodHoldKg) *
-        nonNegativeOr(inputWeights.rodHold, 1) *
-        holdDrainMultiplier;
+      : nonNegativeOr(rodHoldKg) * nonNegativeOr(inputWeights.rodHold, 1) * holdDrainMultiplier;
     const reelHoldPressureKg = disabledByFatigue
       ? 0
-      : nonNegativeOr(reelHoldKg) *
-        nonNegativeOr(inputWeights.reelHold, 1) *
-        holdDrainMultiplier;
+      : nonNegativeOr(reelHoldKg) * nonNegativeOr(inputWeights.reelHold, 1) * holdDrainMultiplier;
     const controlPressureKg = disabledByFatigue
       ? 0
       : nonNegativeOr(controlKg) *
         nonNegativeOr(inputWeights.control, 1) *
         controlDrainMultiplier *
-        directionFrame.controlCenteringFactor;
-    const playerStaminaPressureKg =
-      rodHoldPressureKg + reelHoldPressureKg + controlPressureKg;
+        controlCenteringFactor;
+    const playerStaminaPressureKg = rodHoldPressureKg + reelHoldPressureKg + controlPressureKg;
 
-    return Object.freeze({
-      playerStaminaPressureKg,
-      rodHoldStaminaPressureKg: rodHoldPressureKg,
-      reelHoldStaminaPressureKg: reelHoldPressureKg,
-      controlStaminaPressureKg: controlPressureKg,
-      holdDrainMultiplier,
-      controlDrainMultiplier,
-      controlCenteringFactor: directionFrame.controlCenteringFactor,
-      lateralEdgeRatio: lateralFrame.lateralEdgeRatio,
-      fishSide: lateralFrame.fishSide,
-      expectedControlDirectionToCenter:
-        lateralFrame.expectedControlDirectionToCenter,
-      controlDirectionState: directionFrame.controlDirectionState,
-      controlExhausted: disabledByFatigue,
-      fishLateralOffsetPx: lateralFrame.fishLateralOffsetPx,
-      maxAllowedLateralOffsetPx: lateralFrame.maxAllowedLateralOffsetPx,
-    });
-  }
-
-  #resolveControlDirection({ inputDirectionX, lateralFrame, config }) {
-    if (config.enabled === false) {
-      return Object.freeze({
-        controlCenteringFactor: 1,
-        controlDirectionState: "disabled",
-      });
-    }
-    const inputDirection = Math.sign(Number(inputDirectionX) || 0);
-    const expectedDirection = lateralFrame.expectedControlDirectionToCenter;
-    if (expectedDirection === 0) {
-      return Object.freeze({
-        controlCenteringFactor: nonNegativeOr(config.neutralMultiplier, 0.5),
-        controlDirectionState: "neutral",
-      });
-    }
-    if (inputDirection === 0) {
-      return Object.freeze({
-        controlCenteringFactor: nonNegativeOr(config.neutralMultiplier, 0.5),
-        controlDirectionState: "no_input",
-      });
-    }
-    const centering = inputDirection === expectedDirection;
-    return Object.freeze({
-      controlCenteringFactor: centering
-        ? nonNegativeOr(config.centeringMultiplier, 1)
-        : nonNegativeOr(config.wrongDirectionMultiplier, 0.15),
-      controlDirectionState: centering ? "centering" : "wrong",
-    });
-  }
-
-  #lerp(a, b, t) {
-    return a + (b - a) * clampUnitFinite(t);
+    const out = this.#result;
+    out.playerStaminaPressureKg = playerStaminaPressureKg;
+    out.rodHoldStaminaPressureKg = rodHoldPressureKg;
+    out.reelHoldStaminaPressureKg = reelHoldPressureKg;
+    out.controlStaminaPressureKg = controlPressureKg;
+    out.holdDrainMultiplier = holdDrainMultiplier;
+    out.controlDrainMultiplier = controlDrainMultiplier;
+    out.controlCenteringFactor = controlCenteringFactor;
+    out.lateralEdgeRatio = lateralFrame.lateralEdgeRatio;
+    out.fishSide = lateralFrame.fishSide;
+    out.expectedControlDirectionToCenter = lateralFrame.expectedControlDirectionToCenter;
+    out.controlDirectionState = controlDirectionState;
+    out.controlExhausted = disabledByFatigue;
+    out.fishLateralOffsetPx = lateralFrame.fishLateralOffsetPx;
+    out.maxAllowedLateralOffsetPx = lateralFrame.maxAllowedLateralOffsetPx;
+    return out;
   }
 }

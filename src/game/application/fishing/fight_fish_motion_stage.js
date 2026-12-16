@@ -31,6 +31,8 @@ export class FightFishMotionStage {
   // Spec 192: producer-owned stage records and scratch inputs, rewritten in place each step.
   #emptyObject = Object.freeze({});
   #lineStateBeforeFishMotion = {};
+  #preMotionLineConstraintState = {};
+  #postMotionLineConstraintState = {};
   #landingPolicyIn = { rod: null, reel: null };
   #landingDistanceIn = { rod: null, reel: null, config: null, lineDistanceMeters: 0 };
   #catchZoneEvent = {
@@ -210,7 +212,10 @@ export class FightFishMotionStage {
     lcIn.lineState = lineState;
     lcIn.dragContext = fishMotionDragContext;
     lcIn.fishRetrieveResult = forceData;
-    const fishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
+    const fishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(
+      lcIn,
+      this.#preMotionLineConstraintState,
+    );
     const modelFishVelocity = this.#modelFishVelocityScratch;
     modelFishVelocity.x = forceData.modelFishEscapeVelocityX;
     modelFishVelocity.y = forceData.modelFishEscapeVelocityY;
@@ -308,7 +313,10 @@ export class FightFishMotionStage {
     lcIn.lineState = lineStateAfterFishMovement;
     lcIn.dragContext = fishMotionDragContext;
     lcIn.fishRetrieveResult = forceData;
-    const postFishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
+    const postFishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(
+      lcIn,
+      this.#postMotionLineConstraintState,
+    );
     if (postFishMotionLineConstraintState.radialConstraintActive) {
       prePlayerLineConstraint = lineSystem.constrainPosition(
         constrainedFishPosition,
