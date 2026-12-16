@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.105 - Fight: rod stroke tracks lateral control and pole virtual reel recovery (TK-425)
+
+- Fixed a rod stroke accounting gap: `FightPhysicsOrchestrator` now records the full player-step distance (`beforePull → afterControl`, including lateral rod control) instead of stopping before `rodControl`, so sideways steering on a pole rod without a reel no longer drifts toward `max_distance_reached` before the catch zone.
+- GOD MODE pole virtual reel recovery (`virtualRecoveredMeters`) now also frees rod stroke credit (TK-364).
+
 ## v0.52.104 - Review before push: fight stage reset and exhaustion/landing cleanup (spec 192, TK-424.1)
 
 - Full critic's code review of spec 192 stages B–C: `FightPhysicsOrchestrator.resetPlayerPullMotion()` now also resets the reel-hold recovery timer and catch-zone flag; `EnduranceMovementDebuffCalculator` reuses its record in the exhaustion phase; removed per-step scratch objects in `FightPoleSector` / `FightLandingTensionStage` and dead `#writeFrame` in `LineConstrainedFishMotionResolver`. The fight plays as before.
@@ -42,7 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.96 - Fight HUD: the tension bar keeps up (TK-419)
 
 - The tension bar now reaches a new value in about a quarter of a second instead of almost a second, so a fish's jerk or an overload shows right away; it still moves smoothly.
-
-## v0.52.95 - Configuration cleanup (TK-417)
-
-- Removed about 40 configuration parameters that no code read (an unused hook-escape block, old line-breaking timers, unread rod-visual and drag-bar settings and others). The game plays exactly as before; DevTools «Конфіг» no longer lists them.

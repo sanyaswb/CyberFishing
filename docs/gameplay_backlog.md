@@ -20,6 +20,13 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-158 Rod stroke missed lateral rod control distance and pole virtual reel recovery (P2, done: TK-425, v0.52.105)
+Found: 2026-12-16, agent's analysis on owner's question about pole fight stroke limits; owner approved TK-425.
+Reproduce: on a pole rod without a reel, move the fish sideways with `rodControl` so its distance from the rod tip increases, then pull it back repeatedly; or start a pole fight in GOD MODE beyond the pole's base line length.
+Expected: `RodStrokeState` tracks the full player-step distance (`beforePull → afterControl`) with no drift, and GOD MODE pole virtual reel recovery (`virtualRecoveredMeters`) restores rod stroke credit.
+Actual (before): `update_rod_stroke_distance` only compared `beforePull → afterPull`, dropping `afterPull → afterControl`, and `recoverStroke` ignored `virtualRecoveredMeters`, allowing the pole rod stroke to hit `max_distance_reached` before the catch zone.
+Notes: `FightPhysicsOrchestrator.step()`, `game-cycle-check.js` (`runRodControlStrokeSyncCheck`).
+
 ### G-157 The hook set pulled the slack line taut at once (P2, in progress)
 Found: 2026-11-29, agent's line review; owner decision 2026-12-01 (TK-418).
 Reproduce: cast, bring the rod closer so the line hangs slack, wait for a bite and strike.

@@ -365,7 +365,8 @@ export class FightPhysicsOrchestrator {
     const strokeIn = this.#strokeDistanceInput;
     strokeIn.rodPullSystem = rodPullSystem;
     strokeIn.previousLineState = rodPullFrame.lineStateBeforePull;
-    strokeIn.currentLineState = rodPullFrame.lineStateAfterPull;
+    // TK-425: include lateral rod control's distance change so beforeFishMotion -> beforePull -> afterControl has no gap.
+    strokeIn.currentLineState = lineStateAfterControl;
     const strokeDistanceFrame = this.#rodMovement.recordRodStrokeDistance(strokeIn);
     pipelineFrame.endStep();
 
@@ -470,7 +471,9 @@ export class FightPhysicsOrchestrator {
     this.#recoveryFishSlowdownPolicy.update(slowdownIn);
 
     const recoveredMeters = recoverFrame.recoveredMeters;
-    this.#recoverStrokeInput.recoveredMeters = recoverFrame.autoRecoveredMeters;
+    // TK-425: a pole's GOD MODE virtual reel recovery also frees rod stroke credit (TK-364).
+    this.#recoverStrokeInput.recoveredMeters =
+      recoverFrame.autoRecoveredMeters + recoverFrame.virtualRecoveredMeters;
     rodPullSystem.recoverStroke(this.#recoverStrokeInput);
 
     pipelineFrame.beginStep("resolve_line_constraint");

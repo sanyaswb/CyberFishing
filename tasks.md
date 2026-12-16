@@ -20,6 +20,19 @@
 
 ## Задачі в роботі
 
+- [x] **TK-425 — хід вудки враховує бічний контроль (`rodControl`) та віртуальну котушку махової в GOD MODE** (v0.52.105; власник,
+      2026-12-16: «це явна прогалина як її виправити? … приступай до цієї задачі TK»; `docs/gameplay_backlog.md` G-158).
+      - Знайдено: у `FightPhysicsOrchestrator.step()` стадія `update_rod_stroke_distance` порівнювала
+        `lineStateBeforePull → lineStateAfterPull`, пропускаючи зміну дистанції під час `resolve_rod_control_x`
+        (`afterPull → afterControl`), через що без котушки могла накопичуватись похибка ходу й блокувати тягу
+        (`max_distance_reached`) до зони вилову; також `recoverStroke` отримував лише `autoRecoveredMeters` без
+        `virtualRecoveredMeters` (махова вудка в GOD MODE, TK-364).
+      - Зміна: `strokeIn.currentLineState = lineStateAfterControl` і
+        `recoverStroke({ recoveredMeters: autoRecoveredMeters + virtualRecoveredMeters })` у `FightPhysicsOrchestrator`.
+      - Перевірка: `game-cycle` (нова перевірка падає на старому коді; базовий звіт без змін), повний `npm run check`.
+      - [ ] **Перевірка власника TK-425:** у бою на маховій вудці без котушки активно водити вудкою вліво-вправо під час
+            виважування — риба завжди дотягується до берега без блокування ходу на півдорозі. Візуально агентом не перевірялося.
+
 - [x] **[Spec 192](specs/192-fight-step-allocations/spec.md) — крок бою без сміття в пам'яті: етапи A–C та огляд перед push**
       (TK-422 v0.52.101, TK-423 v0.52.102, TK-424 v0.52.103, TK-424.1 v0.52.104; ~129–139 КБ → ~12.4–15.6 КБ, −89 %).
       ([архів A](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-05>),

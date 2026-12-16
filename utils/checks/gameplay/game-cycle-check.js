@@ -1932,6 +1932,92 @@ function runHookEscapeCheck() {
 
 runHookEscapeCheck();
 
+// TK-425: rod stroke distance accounts for the whole player step (beforePull -> afterControl, so lateral rodControl
+// moving the fish farther returns stroke credit instead of drifting toward max_distance_reached on a pole), and
+// GOD MODE pole virtual reel recovery frees rod stroke credit too (TK-364).
+function runRodControlStrokeSyncCheck() {
+  const recorded = checks.length;
+  const makePoleEquipment = (lineLengthMeters = 5) => ({
+    rod: hydrate("rods", "rod_test_float", { instanceId: "tk425_rod", lengthMeters: 5, maxLoadKg: 10, holdTensionRatio: 1 }),
+    reel: null,
+    line: hydrate("lines", "line_test_1", { instanceId: "tk425_line", lengthMeters: lineLengthMeters, maxLoadKg: 10 }),
+    hook: hydrate("hooks", "hook_basic", { instanceId: "tk425_hook", maxLoadKg: 10 }),
+    float: hydrate("floats", Object.keys(ITEM_DB.floats)[0], { instanceId: "tk425_float" }),
+    bait: hydrate("baits", Object.keys(ITEM_DB.baits)[0], { instanceId: "tk425_bait" }),
+  });
+  const fishData = createFish({ weightKg: 0.5, basePower: 0.5, baseSpeed: 0, forceMultiplier: 0, speedMultiplier: 0 });
+  const diag = (fight, cast, equipment) => fight.getDiagnostics({
+    floatEntity: cast.floatEntity, boundaries: cast.bounds, rodPos: cast.rodVirtualPos, screenOffset: 0, equipment,
+  });
+
+  // 1. Lateral rodControl moving a fish away from the rod tip returns won stroke distance.
+  const config = createConfig();
+  const equipment = makePoleEquipment(5);
+  const cast = createCast({ config, equipment, distanceMeters: 3.5 });
+  const fight = createFightService({ config, rng: createRng(), hookEscapeRng: { next: () => 0.99 } });
+  fight.startFight(fishData, equipment);
+  for (let frame = 0; frame < 30; frame++) {
+    fight.updateFight(1000 / 30, {
+      floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+      input: { isPulling: true, retrieve: false, pointerDown: false, pullDirection: { x: 0, y: 1 } },
+      env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+    });
+  }
+  const beforeCtrl = diag(fight, cast, equipment);
+  const beforeDist = Number(beforeCtrl.lineDistanceMeters) || 0;
+  const beforeWon = Number(beforeCtrl.rodStrokeWonMeters) || 0;
+  if (!(beforeWon > 0.3)) {
+    throw new Error("TK-425: pole pull must build won stroke distance first, got " + beforeWon);
+  }
+  for (let frame = 0; frame < 30; frame++) {
+    fight.updateFight(1000 / 30, {
+      floatEntity: cast.floatEntity, bounds: cast.bounds, waterMetric: cast.waterMetric,
+      input: { isPulling: false, retrieve: false, pointerDown: false, rodControlActive: true,
+        rodControlDirectionX: 1, rodControlInputRatio: 1, pullDirection: { x: 0, y: 1 } },
+      env: {}, net: null, fishData, getRodVirtualPos: () => cast.rodVirtualPos, checkWater: () => true,
+    });
+  }
+  const afterCtrl = diag(fight, cast, equipment);
+  const afterDist = Number(afterCtrl.lineDistanceMeters) || 0;
+  const afterWon = Number(afterCtrl.rodStrokeWonMeters) || 0;
+  const distIncrease = afterDist - beforeDist;
+  const wonReturn = beforeWon - afterWon;
+  if (!(distIncrease > 0.05)) {
+    throw new Error("TK-425: lateral rodControl should increase distance from rod tip, delta " + distIncrease);
+  }
+  if (!(wonReturn >= distIncrease * 0.8)) {
+    throw new Error("TK-425: lateral rodControl distance increase must return rod stroke credit (dist +" +
+      distIncrease.toFixed(4) + "m, stroke returned " + wonReturn.toFixed(4) + "m)");
+  }
+
+  // 2. GOD MODE pole with virtual line beyond base line length recovers stroke credit and lands the fish.
+  const godConfig = createConfig();
+  const godEquip = makePoleEquipment(5);
+  const godCast = createCast({ config: godConfig, equipment: godEquip, distanceMeters: 4.5 });
+  const ppm = godConfig.fightPhysicsConfig.getPixelsPerMeter() || 50;
+  godCast.floatEntity.setPosition(godCast.rodVirtualPos.x, godCast.rodVirtualPos.y - 8 * ppm);
+  const godFight = createFightService({ config: godConfig, rng: createRng(),
+    devFlags: { isEnabled: (flag) => flag === "noLineBreak" }, hookEscapeRng: { next: () => 0.99 } });
+  godFight.startFight(fishData, godEquip);
+  let transition = null;
+  for (let frame = 0; frame < 450 && !transition; frame++) {
+    transition = godFight.updateFight(1000 / 30, {
+      floatEntity: godCast.floatEntity, bounds: godCast.bounds, waterMetric: godCast.waterMetric,
+      input: { isPulling: true, retrieve: false, pointerDown: false, pullDirection: { x: 0, y: 1 } },
+      env: {}, net: null, fishData, getRodVirtualPos: () => godCast.rodVirtualPos, checkWater: () => true,
+    }).transition || null;
+  }
+  if (transition?.name !== "victory") {
+    const end = diag(godFight, godCast, godEquip);
+    throw new Error("TK-425: GOD MODE pole virtual reel frees rod stroke so far fish lands (dist " +
+      end.lineDistanceMeters + "m, won " + end.rodStrokeWonMeters + "/" + end.rodStrokeCapacityMeters +
+      ", blocked " + end.rodPullBlockedReason + ")");
+  }
+  checks.length = recorded;
+}
+
+runRodControlStrokeSyncCheck();
+
 // TK-421: how much a fight step allocates — V8's sampling heap profiler (utils/testing/core/allocation_meter.js) on
 // the production fight composition (no DEV snapshot; the config adapter cached as in the game). The budgets are the
 // measured state + 5–6 % (runs differ by 1–2 %), lowered with each stage of spec 192: ~130 KB per step at TK-421,
