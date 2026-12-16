@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.108 - HUD: sculpted minimalist gas mask SVG icon (variant 3, TK-427.1)
+
+- Updated the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` to the owner-approved variant 3: smooth dome, tilted oval lenses, prominent central round valve and two compact side filter canisters, with no straps.
+
 ## v0.52.107 - HUD: minimalist gas mask SVG icon without straps (TK-427)
 
 - Redrew the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` used by the HUD gas-mask indicator: clean symmetric twin-filter silhouette (dome, round eyepieces, central exhale valve, two side filter canisters) with no straps.
@@ -41,9 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.99 - Review before the push: the hook escape reads its settings once per roll (TK-420.1)
 
 - The hook escape reads only its check interval every fight frame and its full settings once per roll. The game plays exactly as before. (Corrected in v0.52.100: the game already reused those settings between frames; only the checks built them anew.)
-
-## v0.52.98 - Fight: the fish can come off the hook (spec 191, TK-420)
-
-- Every second of a fight the fish may shake the hook loose: after 5 s without a pull (or on a slack line) with a 10 % chance per second, and whenever the tension is above the weakest tackle part (1 % plus 1 % for every 10 % over). A fish heavier than the hook's limit escapes more often, a better hook less often (quality 10: × 0.3). The fight then ends with «FISH ESCAPED» and the bait is lost. No escapes while landing.
-- GOD MODE «Риба ніколи не зривається з гачка» works again: the fish never comes off, overload included.
-- The numbers are in DevTools «Конфіг» → `physics.fight.hookEscape`.

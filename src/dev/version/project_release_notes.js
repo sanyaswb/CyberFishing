@@ -1,6 +1,7 @@
 // Release notes, newest first (unshift with every patch). DEV only: no production code reads them, and in the start's
 // bundle they cost 13 KB gzip (spec 160). dev.html publishes them with the version: window.CYBER_FISHING_PROJECT_VERSION.notes.
 export const PROJECT_RELEASE_NOTES = Object.freeze([
+  "TK-427.1: updated the gas-mask HUD indicator SVG symbol in assets/ui/inventory-sections.svg to the owner-approved sculpted variant 3 (tilted oval lenses, large central valve, compact side filters, no straps).",
   "TK-427: redrew the gas-mask HUD indicator symbol in assets/ui/inventory-sections.svg as a clean minimalist twin-filter outline silhouette without straps.",
   "Review 2026-11-26: TK-406.3 PixiLightningRenderer unused pool particles sized 0 (alpha 0 still rasterized their quads); TK-405.1 / TK-403.3 WeatherDevSection reads by path only through readConfig (#configValue removed; general() built an 11-key record per live refresh); TK-408.1 v3 import through applyLeafChanges, apply:weather validates the file's structure before reading modules.",
   "Spec 189 C (TK-409): DEVELOPMENT_RULES «Weather export»; devtools-controls mounts the real WeatherDevSection over the real CONFIG («Всі») and asserts every CONFIG row path and every write from «+» and switches lies in a part of WEATHER_EXPORT_PARTS (debug.* aside).",
