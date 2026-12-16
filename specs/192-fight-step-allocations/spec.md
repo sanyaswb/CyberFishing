@@ -195,3 +195,8 @@
   - Перевірки: знижений бюджет падає на старому `StaminaPhaseMachine` (простій 15 365 Б при бюджеті 14 800 Б;
     відновлено байт у байт); `runFightRecordContractCheck` розширено на `TackleFailureSelector` і
     `LineTensionCalculator`; оновлено `docs/incidents.md` (I-36 / R34).
+- **Повний критичний огляд перед push — TK-424.1 (v0.52.104).** Переглянуто всі 55 змінених модулів у `src/`
+  (етапи B–C): регресій у фізиці руху не виявлено; виправлено скидання `FightLineRecoveryStage` / `FightFishMotionStage`
+  у `resetPlayerPullMotion()`, повторне використання запису в `EnduranceMovementDebuffCalculator` (фаза `exhaustion`),
+  дрібні алокації у `FightPoleSector` / `FightLandingTensionStage` і мертвий `#writeFrame` у
+  `LineConstrainedFishMotionResolver`. Перевірки додано до `runFightRecordContractCheck` (падіння на старому коді доведено).

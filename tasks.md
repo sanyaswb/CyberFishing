@@ -20,38 +20,14 @@
 
 ## Задачі в роботі
 
-- [ ] **[Spec 192](specs/192-fight-step-allocations/spec.md) — крок бою без сміття в пам'яті** (власник, 2026-12-04:
-      «прибрати ці ~130 КБ з кроку бою … пиши Spec»). Зараз ~130 КБ за крок (TK-421); пропозиція — записи, якими
-      володіє виробник, без spread-копій, `filter` / `sort` і обчислень «щоразу»; звіт ігрового циклу без змін.
-      Етапи A (найбільші 5 джерел, ~55 КБ), B (рух, ліска, стрес, ~35 КБ), C (хвіст, до ≤ 10 КБ).
-  - [x] Відповіді власника, замір «до», **TK-422 — етап A** (v0.52.101, ~130 → ~85 КБ за крок). ([архів](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-05>))
-    - [ ] Огляд перед push не проводився для TK-422 (власник, 2026-12-05: «Пуш без огляду поки що», push 7ca5b061).
-    - [ ] **Перевірка власника TK-422:** після push — замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до» (spec «Заміри»):
-          передусім «update макс», «p95» і «ривки». Бій має поводитися точно як раніше.
-  - [x] **TK-423 — етап B: стадії руху й ліски без зайвих виділень + уточнення hot/cold path у правилах** (v0.52.102,
-        ~85 → ~34.5 КБ за крок, −74 % від старту spec 192; власник, 2026-12-16: «разом із наступною задачею, виконуй крок
-        який запланований на зараз»).
-        - Змінено: `FightPhysicsPipeline`/`Frame`, `FightPhysicsOrchestrator`, `LineSystem`, `PoleFightSector*`,
-          `FightFishMotionStage`, `FightRodMovementStage`, `FishRetrieveResult`/`System`, `DragForceCalculator`,
-          `RodLateralControlSystem`, `RodPullSystem`/`Calculator`, `FightPlayerPressureStage`,
-          `PlayerPressureFatigueCalculator`, `TackleStressAccumulator`/`System`, `FightLandingTensionStage` — записи
-          виробників / `out`-записи без `Object.freeze`, spread і замикань; `DEVELOPMENT_RULES.md` (hot vs cold path);
-          бюджет `game-cycle` 35 000 / 38 300 / 35 700 Б і контрактні перевірки.
-        - Перевірка: `game-cycle` (звіт байт у байт той самий, падіння на старому `LineSystem` доведено), повний `npm run check`.
-        - [ ] **Перевірка власника TK-423:** після push — замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до» (spec «Заміри»):
-              передусім «update макс», «p95» і «ривки». Бій має поводитися точно як раніше. Візуально агентом не перевірялося.
-  - [x] **TK-424 — етап C: довгий хвіст виділень кроку бою (v0.52.103, ~34.5 → ~12.4–15.6 КБ, −89 % від старту spec 192;
-        власник, 2026-12-16: «Давай далі вже після реалізації перевірю»).**
-        - Змінено: залишкові калькулятори витривалості й втоми, `ReelHold*`/`ReelService`/`FightLineRecoveryStage`,
-          `LineConstraintStateResolver`/`FightLineConstraint`, `PlayerForce*`/`HoldOppositionResolver`,
-          `TackleFailureSelector`, `LineTensionCalculator`, `FightInputActionComposer`, `FightService`,
-          `FishingForceService`, `CatchResolutionService`, `WaterEntity`, `FishBehavior`, `FishForceSystem` — записи
-          виробників / `out`-записи без JS-об'єктів на кроці; залишок (~12.4–15.6 КБ) — V8 float64 `HeapNumber` boxing;
-          бюджет `game-cycle` 14 800 / 17 400 / 13 900 Б, оновлено `docs/incidents.md` (I-36 / R34).
-        - Перевірка: `game-cycle` (звіт байт у байт той самий, падіння на старому `StaminaPhaseMachine` доведено),
-          повний `npm run check`.
-        - [ ] **Перевірка власника TK-424:** після push — фінальний замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до»
-              (spec «Заміри»): передусім «update макс», «p95» і «ривки». Бій має поводитися точно як раніше. Візуально агентом не перевірялося.
+- [x] **[Spec 192](specs/192-fight-step-allocations/spec.md) — крок бою без сміття в пам'яті: етапи A–C та огляд перед push**
+      (TK-422 v0.52.101, TK-423 v0.52.102, TK-424 v0.52.103, TK-424.1 v0.52.104; ~129–139 КБ → ~12.4–15.6 КБ, −89 %).
+      ([архів A](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-05>),
+      [архів B–C + огляд](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-16>))
+  - [ ] Огляд перед push не проводився для TK-422 (власник, 2026-12-05: «Пуш без огляду поки що», push 7ca5b061).
+  - [ ] **Перевірка власника Spec 192 (TK-422…424.1):** після push — фінальний замір «ПРОДУКТИВНІСТЬ» у бою з тягою, як «до»
+        (spec «Заміри»): передусім «update макс», «p95» і «ривки» (обидві орієнтації). Бій має поводитися точно як раніше.
+        Візуально агентом не перевірялося.
 
 - [x] **TK-421 — бюджети виділень пам'яті в перевірках** (v0.52.100). ([архів](<D:/dev/cyber fishing/tasks-archive.md#allocations-2026-12-05>))
   - [ ] Огляд перед push не проводився для TK-421 (власник, 2026-12-05: «Пуш без огляду поки що», push 7ca5b061).

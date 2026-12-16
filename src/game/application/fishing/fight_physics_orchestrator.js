@@ -779,6 +779,8 @@ export class FightPhysicsOrchestrator {
     this.#staminaFrameBuilder.reset();
     this.#playerPressure.reset();
     this.#landingTension.reset();
+    this.#lineRecovery.reset();
+    this.#fishMotion.reset();
     this.#recoveryFishSlowdownPolicy.reset(
       this.#lineRecoveryFishSlowdownState,
     );

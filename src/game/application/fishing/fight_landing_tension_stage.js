@@ -108,6 +108,9 @@ export class FightLandingTensionStage {
     dragAlreadyResolved: false,
     shouldSlipDrag: false,
   };
+  #durationIn = { fishWeightKg: 0, maxTackleLoadKg: 0, config: null };
+  #loadIn = { startKg: 0, fullKg: 0, elapsedSec: 0, durationSec: 0, config: null };
+  #blendIn = { currentKg: 0, fromKg: 0, baseKg: 0, dtSec: 0, config: null };
 
   constructor({ config, physicsConfig }) {
     this.#config = config;
@@ -331,23 +334,23 @@ export class FightLandingTensionStage {
       landing.fullKg = fishWeightKg;
       landing.startKg = Math.min(fishWeightKg, baseKg + holdKg);
       landing.elapsedSec = 0;
-      landing.durationSec = this.#landingCalculator.resolveDurationSec({
-        fishWeightKg,
-        maxTackleLoadKg,
-        config,
-      });
+      const durIn = this.#durationIn;
+      durIn.fishWeightKg = fishWeightKg;
+      durIn.maxTackleLoadKg = maxTackleLoadKg;
+      durIn.config = config;
+      landing.durationSec = this.#landingCalculator.resolveDurationSec(durIn);
       landing.endReason = "none";
     } else if (landing.active) {
       landing.elapsedSec += Math.max(0, Number(dtSec) || 0);
     }
     if (landing.active) {
-      landing.loadKg = this.#landingCalculator.calculateLoadKg({
-        startKg: landing.startKg,
-        fullKg: landing.fullKg,
-        elapsedSec: landing.elapsedSec,
-        durationSec: landing.durationSec,
-        config,
-      });
+      const ldIn = this.#loadIn;
+      ldIn.startKg = landing.startKg;
+      ldIn.fullKg = landing.fullKg;
+      ldIn.elapsedSec = landing.elapsedSec;
+      ldIn.durationSec = landing.durationSec;
+      ldIn.config = config;
+      landing.loadKg = this.#landingCalculator.calculateLoadKg(ldIn);
       landing.progressRatio = landing.fullKg > 0 ? Math.min(1, landing.loadKg / landing.fullKg) : 1;
       return landing;
     }
@@ -361,13 +364,13 @@ export class FightLandingTensionStage {
       landing.zoneFromKg = Math.max(baseKg, fishTensionKg);
       landing.zoneKg = landing.zoneFromKg;
     }
-    landing.zoneKg = this.#landingCalculator.blendToBaseKg({
-      currentKg: landing.zoneKg,
-      fromKg: landing.zoneFromKg,
-      baseKg,
-      dtSec,
-      config,
-    });
+    const blIn = this.#blendIn;
+    blIn.currentKg = landing.zoneKg;
+    blIn.fromKg = landing.zoneFromKg;
+    blIn.baseKg = baseKg;
+    blIn.dtSec = dtSec;
+    blIn.config = config;
+    landing.zoneKg = this.#landingCalculator.blendToBaseKg(blIn);
     return landing;
   }
 

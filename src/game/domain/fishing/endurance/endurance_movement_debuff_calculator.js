@@ -3,6 +3,10 @@ import { clampUnit } from "../../../../engine/math/number_normalization.js";
 export class EnduranceMovementDebuffCalculator {
   static DEFAULT_RADIAL_RANGE = Object.freeze([0.35, 1]);
   #emptyObject = Object.freeze({});
+  #baseRangeScratch = [0.35, 1];
+  #exhaustedRangeScratch = [0.35, 1];
+  #overrideRangeScratch = [0.35, 1];
+  #behaviorWeightsScratch = {};
   #inactiveResult = {
     enabled: false,
     active: false,
@@ -13,6 +17,17 @@ export class EnduranceMovementDebuffCalculator {
     exhaustedRadialRange: null,
     radialRangeOverride: null,
     behaviorWeightMultipliers: Object.freeze({}),
+  };
+  #activeResult = {
+    enabled: true,
+    active: true,
+    enduranceProgress: 0,
+    debuffPower: 0,
+    baseRadialRange: null,
+    directionEnabled: false,
+    exhaustedRadialRange: null,
+    radialRangeOverride: null,
+    behaviorWeightMultipliers: null,
   };
 
   calculate({
@@ -32,85 +47,85 @@ export class EnduranceMovementDebuffCalculator {
       return this.#inactiveResult;
     }
 
-    const enduranceProgress = this.#calculateProgress({
-      currentExhaustion,
-      maxEndurance,
-    });
+    const enduranceProgress = this.#calculateProgress(currentExhaustion, maxEndurance);
     const curvePower = this.#positive(cfg.curvePower, 1);
     const debuffPower = Math.pow(enduranceProgress, curvePower);
-    const resolvedBaseRadialRange = this.#normalizeRange(
+    const resolvedBase = this.#normalizeRangeInto(
       baseRadialRange,
       EnduranceMovementDebuffCalculator.DEFAULT_RADIAL_RANGE,
+      this.#baseRangeScratch,
     );
-    const radialRangeOverride = this.#calculateRadialRangeOverride({
-      baseRadialRange: resolvedBaseRadialRange,
+    const directionCfg = cfg.direction || this.#emptyObject;
+    const directionEnabled = directionCfg.enabled === true;
+    let exhaustedRadialRange = null;
+    let radialRangeOverride = null;
+    if (directionEnabled) {
+      exhaustedRadialRange = this.#normalizeRangeInto(
+        directionCfg.exhaustedRadialRange,
+        resolvedBase,
+        this.#exhaustedRangeScratch,
+      );
+      const override = this.#overrideRangeScratch;
+      override[0] = this.#lerp(resolvedBase[0], exhaustedRadialRange[0], debuffPower);
+      override[1] = this.#lerp(resolvedBase[1], exhaustedRadialRange[1], debuffPower);
+      radialRangeOverride = override;
+    }
+    const behaviorWeightMultipliers = this.#writeBehaviorWeightMultipliers(
       debuffPower,
-      config: cfg.direction || this.#emptyObject,
-    });
-    const exhaustedRadialRange =
-      cfg.direction?.enabled === true
-        ? this.#normalizeRange(
-            cfg.direction.exhaustedRadialRange,
-            resolvedBaseRadialRange,
-          )
-        : null;
-    const behaviorWeightMultipliers = this.#calculateBehaviorWeightMultipliers({
-      debuffPower,
-      config: cfg.behaviorWeights || this.#emptyObject,
-    });
+      cfg.behaviorWeights || this.#emptyObject,
+    );
 
-    return Object.freeze({
-      enabled,
-      active,
-      enduranceProgress,
-      debuffPower,
-      baseRadialRange: Object.freeze([...resolvedBaseRadialRange]),
-      directionEnabled: cfg.direction?.enabled === true,
-      exhaustedRadialRange: exhaustedRadialRange
-        ? Object.freeze([...exhaustedRadialRange])
-        : null,
-      radialRangeOverride,
-      behaviorWeightMultipliers,
-    });
+    const out = this.#activeResult;
+    out.enabled = enabled;
+    out.active = active;
+    out.enduranceProgress = enduranceProgress;
+    out.debuffPower = debuffPower;
+    out.baseRadialRange = resolvedBase;
+    out.directionEnabled = directionEnabled;
+    out.exhaustedRadialRange = exhaustedRadialRange;
+    out.radialRangeOverride = radialRangeOverride;
+    out.behaviorWeightMultipliers = behaviorWeightMultipliers;
+    return out;
   }
 
-  #calculateProgress({ currentExhaustion, maxEndurance }) {
+  #calculateProgress(currentExhaustion, maxEndurance) {
     const max = Number(maxEndurance);
     if (!Number.isFinite(max) || max <= 0) return 0;
     return clampUnit(1 - (Number(currentExhaustion) || 0) / max);
   }
 
-  #calculateRadialRangeOverride({ baseRadialRange, debuffPower, config }) {
-    if (config?.enabled !== true) return null;
-    const exhaustedRadialRange = this.#normalizeRange(
-      config.exhaustedRadialRange,
-      baseRadialRange,
-    );
-    return Object.freeze([
-      this.#lerp(baseRadialRange[0], exhaustedRadialRange[0], debuffPower),
-      this.#lerp(baseRadialRange[1], exhaustedRadialRange[1], debuffPower),
-    ]);
-  }
-
-  #calculateBehaviorWeightMultipliers({ debuffPower, config }) {
-    if (config?.enabled !== true) return Object.freeze({});
-    const source = config.multipliersAtZeroEndurance || {};
-    const multipliers = {};
-    for (const [behaviorName, multiplier] of Object.entries(source)) {
-      const target = this.#positive(multiplier, 1);
-      multipliers[behaviorName] = this.#lerp(1, target, debuffPower);
+  #writeBehaviorWeightMultipliers(debuffPower, config) {
+    if (config?.enabled !== true) return this.#emptyObject;
+    const source = config.multipliersAtZeroEndurance || this.#emptyObject;
+    const multipliers = this.#behaviorWeightsScratch;
+    for (const key in multipliers) {
+      if (!(key in source)) delete multipliers[key];
     }
-    return Object.freeze(multipliers);
+    for (const key in source) {
+      if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
+      const target = this.#positive(source[key], 1);
+      multipliers[key] = this.#lerp(1, target, debuffPower);
+    }
+    return multipliers;
   }
 
-  #normalizeRange(value, fallback) {
+  #normalizeRangeInto(value, fallback, out) {
     const range = Array.isArray(value) && value.length >= 2 ? value : fallback;
     const first = Number(range?.[0]);
     const second = Number(range?.[1]);
     if (!Number.isFinite(first) || !Number.isFinite(second)) {
-      return [...fallback];
+      out[0] = fallback[0];
+      out[1] = fallback[1];
+      return out;
     }
-    return first <= second ? [first, second] : [second, first];
+    if (first <= second) {
+      out[0] = first;
+      out[1] = second;
+    } else {
+      out[0] = second;
+      out[1] = first;
+    }
+    return out;
   }
 
   #positive(value, fallback) {

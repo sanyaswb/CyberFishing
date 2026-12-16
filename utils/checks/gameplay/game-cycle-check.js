@@ -2058,6 +2058,36 @@ function runFightRecordContractCheck(scenario) {
   if (tensionCalc.calculate({ totalTensionKg: 3, dragLimitKg: 5, lineHasReserve: true }) !== tensionRec) {
     throw new Error("spec 192: LineTensionCalculator.calculate() returns its own record, not a new one per call");
   }
+  const DebuffCalc = domainClass("EnduranceMovementDebuffCalculator", "src/game/domain/fishing/endurance/endurance_movement_debuff_calculator.js");
+  const debuffCalc = new DebuffCalc();
+  const debuffCfg = { enabled: true, direction: { enabled: true, exhaustedRadialRange: [-0.2, 0.4] },
+    behaviorWeights: { enabled: true, multipliersAtZeroEndurance: { dash: 0.4 } } };
+  const debuffRec = debuffCalc.calculate({ phase: "exhaustion", currentExhaustion: 50, maxEndurance: 100, config: debuffCfg });
+  const debuffRange = debuffRec.radialRangeOverride;
+  const debuffRec2 = debuffCalc.calculate({ phase: "exhaustion", currentExhaustion: 40, maxEndurance: 100, config: debuffCfg });
+  if (debuffRec2 !== debuffRec || debuffRec2.radialRangeOverride !== debuffRange || !debuffRec2.active) {
+    throw new Error("TK-424.1: EnduranceMovementDebuffCalculator reuses its active record and range in exhaustion");
+  }
+  const LineRecStage = domainClass("FightLineRecoveryStage", "src/game/application/fishing/fight_line_recovery_stage.js");
+  const lineRecStage = new LineRecStage({
+    physicsConfig: { getReelHoldConfig: () => ({ enabled: true, delayMs: 500, requireRodStrokeFull: false }) },
+    recoverableLineCalculator: null, lineConstraint: null,
+  });
+  lineRecStage.updateHoldReelRecovery({
+    dtMs: 300, isPullMode: true, hasReel: true,
+    reel: { getEffectiveMaxLoadKg: () => 10, getRetrieveSpeedMetersPerSec: () => 2 },
+    rodPullResult: { active: true, rodStrokeRatio: 1 },
+    tensionPreview: { rawTensionKg: 2, shouldSlipDrag: false },
+    dragContext: { effectiveDragLimitKg: 8, dragLocked: false },
+    lineState: { releasedMeters: 10, distanceMeters: 8 },
+  });
+  if (!(lineRecStage.holdReelRecoverState.timerMs >= 300)) {
+    throw new Error("TK-424.1: FightLineRecoveryStage accumulates holdReelRecover timer");
+  }
+  lineRecStage.reset();
+  if (lineRecStage.holdReelRecoverState.timerMs !== 0 || lineRecStage.holdReelRecoverState.active !== false) {
+    throw new Error("TK-424.1: FightLineRecoveryStage.reset() clears holdReelRecover timer and state");
+  }
   const first = snapshot();
   const firstText = JSON.stringify(first);
   for (let frame = 0; frame < 10; frame++) fight.updateFight(1000 / 30, context);

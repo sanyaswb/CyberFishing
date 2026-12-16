@@ -29,6 +29,7 @@ export class FightPoleSector {
     pixelsPerMeter: 50,
     config: null,
   };
+  #limitRadiusIn = { lineState: null };
   #inspectFrame = {};
 
   constructor({ config, physicsConfig }) {
@@ -46,7 +47,8 @@ export class FightPoleSector {
     const opts = this.#inspectOptions;
     opts.position = fishPosition;
     opts.origin = rodTipPosition;
-    opts.limitRadiusPx = this.resolvePoleFightSectorLimitRadiusPx({ lineState });
+    this.#limitRadiusIn.lineState = lineState;
+    opts.limitRadiusPx = this.resolvePoleFightSectorLimitRadiusPx(this.#limitRadiusIn);
     opts.pixelsPerMeter = this.#physicsConfig.getPixelsPerMeter() || 50;
     opts.config =
       this.#physicsConfig.getPoleFightSectorConfig() ||

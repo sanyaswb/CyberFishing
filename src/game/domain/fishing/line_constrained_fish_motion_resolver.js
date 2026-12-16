@@ -115,9 +115,4 @@ export class LineConstrainedFishMotionResolver {
       dtSec: 0,
     };
   }
-
-  #writeFrame(values) {
-    Object.assign(this.#frame, values);
-    return this.#frame;
-  }
 }

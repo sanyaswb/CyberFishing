@@ -108,6 +108,10 @@ export class FightFishMotionStage {
     this.#sectorAngleIn.fromPosition = this.#fromPosScratch;
   }
 
+  reset() {
+    this.#fishWasInCatchZone = false;
+  }
+
   updateFishMotion({
     dtMs,
     dtSec,

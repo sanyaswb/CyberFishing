@@ -249,4 +249,10 @@ export class FightLineRecoveryStage {
   get holdReelRecoverState() {
     return this.#holdReelRecoverState;
   }
+
+  reset() {
+    this.#reelHoldRecoverySystem.reset();
+    this.#holdReelRecoverState = this.#reelHoldRecoverySystem.getState();
+    this.#holdReelRecoverState.source = "none";
+  }
 }
