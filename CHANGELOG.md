@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.107 - HUD: minimalist gas mask SVG icon without straps (TK-427)
+
+- Redrew the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` used by the HUD gas-mask indicator: clean symmetric twin-filter silhouette (dome, round eyepieces, central exhale valve, two side filter canisters) with no straps.
+
 ## v0.52.106 - Fight overlay: anchor sector and line radius to base rod position and highlight clamped state (TK-426)
 
 - Fixed the fight sector and line-radius overlay sliding with the rod's visual sideways offset during a fight: `FightAreaRenderFrameBuilder` now uses `getBaseRodVirtualPos`, matching the stationary physical boundary.
@@ -43,8 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 - Every second of a fight the fish may shake the hook loose: after 5 s without a pull (or on a slack line) with a 10 % chance per second, and whenever the tension is above the weakest tackle part (1 % plus 1 % for every 10 % over). A fish heavier than the hook's limit escapes more often, a better hook less often (quality 10: × 0.3). The fight then ends with «FISH ESCAPED» and the bait is lost. No escapes while landing.
 - GOD MODE «Риба ніколи не зривається з гачка» works again: the fish never comes off, overload included.
 - The numbers are in DevTools «Конфіг» → `physics.fight.hookEscape`.
-
-## v0.52.97 - Fight: a slack line stays slack at the strike (TK-418)
-
-- If the line hung slack when the fish bit, the fight now starts with that slack: the fish runs without tension at first and the reel takes the line up. Before, the strike pulled the line taut at once.
-- On the development page «Провис ліски переходить у бій» in DevTools «Конфіг» switches back to the old taut start.
