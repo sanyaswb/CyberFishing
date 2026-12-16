@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.102 - Fight: 60 % less garbage per step, down to ~35 KB (spec 192 stage B, TK-423)
+
+- A fight step now allocates ~33–36 KB instead of ~82–91 KB (−74 % since start of spec 192): the pipeline orchestrator, line system, pole sector, fish/rod motion, rod pull/control, retrieve, drag, pressure/fatigue and tackle stress reuse their records instead of building new objects and closures every step. The fight plays exactly as before.
+
 ## v0.52.101 - Fight: a third less garbage per step (spec 192 stage A, TK-422)
 
 - A fight step now allocates about a third less memory (about 85 KB instead of 130 KB): the fish's stamina frame, the weakest tackle part and the fish's forces reuse their records instead of building new ones every step. This should mean fewer garbage-collection pauses in a fight. The fight plays exactly as before.
@@ -43,9 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.93 - Fight: the drag protects the line (spec 190 stage B, TK-415)
 
 - A fully tightened drag that is weaker than the tackle still slips at its limit, so the line no longer breaks through it. The tackle can break only when the drag is at least as strong as its weakest part, or on a pole without a reel.
-
-## v0.52.92 - Fight: landing is a mode of its own (spec 190 stage A, TK-414)
-
-- In the catch zone a pull lifts the fish out of the water: it stops fighting (states, motion, stamina and exhaustion stand still) and the line load grows from its base + your pull to its full weight — fast first, slower at the end, up to 3 s for a fish as heavy as the tackle. The full weight lands it.
-- Letting go ends the landing at once; a drag weaker than the fish slips and the fish fights again until you let go; a fish heavier than a fully tightened tackle breaks it — take it with the net.
-- In the zone without a pull the fish's load on the line eases down to its base.

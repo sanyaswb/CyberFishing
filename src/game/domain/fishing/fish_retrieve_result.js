@@ -7,80 +7,76 @@ import { clampUnit, nonNegative } from "../../../engine/math/number_normalizatio
  * longer the old pressure-transfer / water-drag retrieve model.
  */
 export class FishRetrieveResult {
-  constructor(data = {}) {
-    this.holdRatio = clampUnit(data.holdRatio);
+  constructor(data = null) {
+    this.assign(data);
+  }
 
-    this.playerPullPressureKg = nonNegative(data.playerPullPressureKg);
-    this.fishPassiveKg = nonNegative(data.fishPassiveKg);
-    this.fishActiveKg = nonNegative(data.fishActiveKg);
-    this.fishOppositionKg = nonNegative(data.fishOppositionKg);
-    this.fishTensionKg = nonNegative(data.fishTensionKg);
+  // Spec 192: FishRetrieveSystem owns one FishRetrieveResult and rewrites it in place each step.
+  assign(data = null) {
+    const src = data || {};
+    this.holdRatio = clampUnit(src.holdRatio);
+
+    this.playerPullPressureKg = nonNegative(src.playerPullPressureKg);
+    this.fishPassiveKg = nonNegative(src.fishPassiveKg);
+    this.fishActiveKg = nonNegative(src.fishActiveKg);
+    this.fishOppositionKg = nonNegative(src.fishOppositionKg);
+    this.fishTensionKg = nonNegative(src.fishTensionKg);
 
     this.rodHoldTensionCeilingMultiplier = nonNegative(
-      data.rodHoldTensionCeilingMultiplier ?? 1,
+      src.rodHoldTensionCeilingMultiplier ?? 1,
     );
-    this.rodHoldTensionCeilingKg = nonNegative(
-      data.rodHoldTensionCeilingKg,
-    );
-    this.rodHoldMaxKg = nonNegative(data.rodHoldMaxKg);
-    this.effectiveRodHoldKg = nonNegative(data.effectiveRodHoldKg);
+    this.rodHoldTensionCeilingKg = nonNegative(src.rodHoldTensionCeilingKg);
+    this.rodHoldMaxKg = nonNegative(src.rodHoldMaxKg);
+    this.effectiveRodHoldKg = nonNegative(src.effectiveRodHoldKg);
     this.rawPlayerHoldTensionKg = nonNegative(
-      data.rawPlayerHoldTensionKg ?? data.playerHoldTensionKg,
+      src.rawPlayerHoldTensionKg ?? src.playerHoldTensionKg,
     );
-    this.movableHoldTensionCapKg = nonNegative(
-      data.movableHoldTensionCapKg,
-    );
+    this.movableHoldTensionCapKg = nonNegative(src.movableHoldTensionCapKg);
     this.movableHoldTensionCapRatio = nonNegative(
-      data.movableHoldTensionCapRatio ?? 1,
+      src.movableHoldTensionCapRatio ?? 1,
     );
-    this.movableHoldTensionCapApplied =
-      !!data.movableHoldTensionCapApplied;
-    this.fishCanMoveTowardPlayer = data.fishCanMoveTowardPlayer !== false;
-    this.playerHoldTensionKg = nonNegative(data.playerHoldTensionKg);
-    this.totalTensionKg = nonNegative(data.totalTensionKg);
+    this.movableHoldTensionCapApplied = !!src.movableHoldTensionCapApplied;
+    this.fishCanMoveTowardPlayer = src.fishCanMoveTowardPlayer !== false;
+    this.playerHoldTensionKg = nonNegative(src.playerHoldTensionKg);
+    this.totalTensionKg = nonNegative(src.totalTensionKg);
 
-    this.netForceKg = Number.isFinite(Number(data.netForceKg))
-      ? Number(data.netForceKg)
+    this.netForceKg = Number.isFinite(Number(src.netForceKg))
+      ? Number(src.netForceKg)
       : 0;
-    this.fishWonForceKg = nonNegative(data.fishWonForceKg);
+    this.fishWonForceKg = nonNegative(src.fishWonForceKg);
     this.fishWonRadialForceKg = nonNegative(
-      data.fishWonRadialForceKg ?? data.fishWonYForceKg,
+      src.fishWonRadialForceKg ?? src.fishWonYForceKg,
     );
-    this.fishWonYForceKg = nonNegative(data.fishWonYForceKg);
+    this.fishWonYForceKg = nonNegative(src.fishWonYForceKg);
     this.radialAwayRatio = clampUnit(
-      data.radialAwayRatio ?? data.yAwayRatio ?? 1,
+      src.radialAwayRatio ?? src.yAwayRatio ?? 1,
     );
     this.yAwayRatio = this.radialAwayRatio;
     this.dragBlockedForceKg = nonNegative(
-      data.dragBlockedForceKg ?? data.fishTensionKg,
+      src.dragBlockedForceKg ?? src.fishTensionKg,
     );
-    this.excessYForceKg = nonNegative(data.excessYForceKg);
-    this.yEscapeForceKg = nonNegative(data.yEscapeForceKg ?? data.excessYForceKg);
+    this.excessYForceKg = nonNegative(src.excessYForceKg);
+    this.yEscapeForceKg = nonNegative(src.yEscapeForceKg ?? src.excessYForceKg);
     this.radialEscapeForceKg = nonNegative(
-      data.radialEscapeForceKg ?? data.yEscapeForceKg ?? data.excessYForceKg,
+      src.radialEscapeForceKg ?? src.yEscapeForceKg ?? src.excessYForceKg,
     );
-    this.radialSpeedPxPerSec = Number(data.radialSpeedPxPerSec) || 0;
-    this.finalRadialSpeedPxPerSec =
-      Number(data.finalRadialSpeedPxPerSec) || 0;
-    this.outwardRadialSpeedPxPerSec = nonNegative(
-      data.outwardRadialSpeedPxPerSec,
-    );
-    this.tangentSpeedPxPerSec = nonNegative(
-      data.tangentSpeedPxPerSec,
-    );
-    this.shouldSlipDrag = !!data.shouldSlipDrag;
-    this.speedMps = nonNegative(data.speedMps);
-    this.towardPlayerSpeedMps = nonNegative(data.towardPlayerSpeedMps);
-    this.awaySpeedMps = nonNegative(data.awaySpeedMps);
+    this.radialSpeedPxPerSec = Number(src.radialSpeedPxPerSec) || 0;
+    this.finalRadialSpeedPxPerSec = Number(src.finalRadialSpeedPxPerSec) || 0;
+    this.outwardRadialSpeedPxPerSec = nonNegative(src.outwardRadialSpeedPxPerSec);
+    this.tangentSpeedPxPerSec = nonNegative(src.tangentSpeedPxPerSec);
+    this.shouldSlipDrag = !!src.shouldSlipDrag;
+    this.speedMps = nonNegative(src.speedMps);
+    this.towardPlayerSpeedMps = nonNegative(src.towardPlayerSpeedMps);
+    this.awaySpeedMps = nonNegative(src.awaySpeedMps);
 
-    this.desiredMoveMeters = nonNegative(data.desiredMoveMeters);
-    this.appliedMoveMeters = nonNegative(data.appliedMoveMeters);
-    this.movementControlRatio = clampUnit(data.movementControlRatio);
-    this.movementBlocked = !!data.movementBlocked;
-    this.tensionBlocked = !!data.tensionBlocked;
-    this.balanceState = data.balanceState || "idle";
-    this.actualSlackMeters = nonNegative(data.actualSlackMeters);
-    this.lineTaut = data.lineTaut !== false;
+    this.desiredMoveMeters = nonNegative(src.desiredMoveMeters);
+    this.appliedMoveMeters = nonNegative(src.appliedMoveMeters);
+    this.movementControlRatio = clampUnit(src.movementControlRatio);
+    this.movementBlocked = !!src.movementBlocked;
+    this.tensionBlocked = !!src.tensionBlocked;
+    this.balanceState = src.balanceState || "idle";
+    this.actualSlackMeters = nonNegative(src.actualSlackMeters);
+    this.lineTaut = src.lineTaut !== false;
 
     // Narrow compatibility aliases used by the existing pipeline/debug names.
     this.lineTensionKg = this.totalTensionKg;
@@ -88,6 +84,7 @@ export class FishRetrieveResult {
     this.retrieveSpeedMetersPerSecond = this.speedMps;
     this.actualFishPullSpeedMetersPerSecond = this.towardPlayerSpeedMps;
     this.targetFishPullSpeedMetersPerSecond = this.towardPlayerSpeedMps;
+    return this;
   }
 
   withAppliedMovement({
@@ -98,26 +95,18 @@ export class FishRetrieveResult {
     disableMovableHoldCap = hardTensionBlocked,
   } = {}) {
     const capDisabled = !!disableMovableHoldCap;
+    this.appliedMoveMeters = nonNegative(appliedMoveMeters);
+    this.movementBlocked = !!movementBlocked;
+    this.tensionBlocked = capDisabled;
     if (capDisabled && this.movableHoldTensionCapApplied) {
       const playerHoldTensionKg = this.rawPlayerHoldTensionKg;
       const totalTensionKg = this.fishTensionKg + playerHoldTensionKg;
-      return new FishRetrieveResult({
-        ...this,
-        appliedMoveMeters,
-        movementBlocked,
-        tensionBlocked: true,
-        fishCanMoveTowardPlayer: false,
-        movableHoldTensionCapApplied: false,
-        playerHoldTensionKg,
-        totalTensionKg,
-      });
+      this.fishCanMoveTowardPlayer = false;
+      this.movableHoldTensionCapApplied = false;
+      this.playerHoldTensionKg = playerHoldTensionKg;
+      this.totalTensionKg = totalTensionKg;
+      this.lineTensionKg = totalTensionKg;
     }
-
-    return new FishRetrieveResult({
-      ...this,
-      appliedMoveMeters,
-      movementBlocked,
-      tensionBlocked: capDisabled,
-    });
+    return this;
   }
 }

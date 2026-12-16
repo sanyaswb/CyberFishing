@@ -15,6 +15,71 @@ export class FightRodMovementStage {
   #recoverableLineCalculator;
   #lineConstraint;
   #poleSector;
+  // Spec 192: producer-owned stage records and scratch inputs, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #lineStateBeforePull = {};
+  #lineStateAfterPull = {};
+  #strokeCalcIn = { previousDistanceMeters: 0, currentDistanceMeters: 0, reasonPrefix: "line_distance" };
+  #recoverableIn = { releasedMeters: 0, fishDistanceMeters: 0 };
+  #rodPullSysIn = {};
+  #fishRetrieveIn = {};
+  #smootherUpdateIn = { axis: "y", desiredMove: 0, deltaTime: 0, config: null };
+  #smootherReconcileIn = { axis: "y", appliedMove: 0, deltaTime: 0, blocked: false };
+  #limitRadiusLineIn = { lineState: null };
+  #limitRadiusConstraintIn = { lineConstraintState: null };
+  #appliedMovementIn = { appliedMoveMeters: 0, movementBlocked: false, hardTensionBlocked: false };
+  #recordDistanceIn = {
+    gainedMeters: 0,
+    lostMeters: 0,
+    previousDistanceMeters: 0,
+    currentDistanceMeters: 0,
+    deltaMeters: 0,
+    reason: "none",
+  };
+  #lineConstraintIn = { lineState: null, dragContext: null, fishRetrieveResult: null, payoutResult: null, config: null };
+  #rodControlSysIn = {};
+  #recordControlMoveIn = { movedMeters: 0, movedPx: 0 };
+  #projectorIn = {
+    position: null,
+    rodTipPosition: null,
+    directionX: 0,
+    deltaMeters: 0,
+    pixelsPerMeter: 50,
+    lineConstraintState: null,
+    projectLockedMovementToArc: true,
+  };
+  #sectorMoveIn = { fromPosition: null, proposedPosition: null, origin: null, limitRadiusPx: 0 };
+  #rawNextPoint = { x: 0, y: 0 };
+  #clampedNextPoint = { x: 0, y: 0 };
+  #movementStartPoint = { x: 0, y: 0 };
+  #rodPullMovement = this.#createMovementResult();
+  #reelHoldMovement = this.#createMovementResult();
+  #rodControlMovement = this.#createMovementResult();
+  #rodPullFrame = {
+    lineStateBeforePull: null,
+    lineStateAfterPull: null,
+    initialRecoverableLineMeters: 0,
+    rodPullResult: null,
+    fishRetrieveResult: null,
+    prePullStrokeDistanceFrame: null,
+    rodPullMoveMeters: 0,
+    reelHoldMoveMeters: 0,
+    rodPullMovementBlockReason: "none",
+    reelHoldMovementBlockReason: "none",
+    hardTensionBlocked: false,
+    holdReelRecoverMoveMeters: 0,
+    previousReelHoldEngaged: false,
+    previousReelHoldActive: false,
+    hardLineLimitBeforeRelease: false,
+  };
+  #rodControlFrame = {
+    rodControlResult: null,
+    rodControlMoveMeters: 0,
+    rodControlMovePx: 0,
+    rodControlMovementBlockReason: "none",
+    lineConstraintState: null,
+    lineStateAfterControl: null,
+  };
 
   constructor({ config, physicsConfig, playerPullMotionSmoother, recoverableLineCalculator, lineConstraint, poleSector }) {
     this.#config = config;
@@ -53,40 +118,39 @@ export class FightRodMovementStage {
     const lineStateBeforePull = lineSystem.updateDistance(
       floatEntity.getPosition(),
       rodTipPosition,
+      this.#lineStateBeforePull,
     );
-    const prePullStrokeDistanceFrame = this.#calculateRodStrokeDistanceFrame({
-      previousDistanceMeters:
-        lineStateBeforeFishMotion?.distanceMeters ??
-        lineStateBeforePull.distanceMeters,
-      currentDistanceMeters: lineStateBeforePull.distanceMeters,
-      reasonPrefix: "pre_player",
-    });
-    const initialRecoverableLineMeters = this.#recoverableLineCalculator.calculateRecoverableLineMeters({
-      releasedMeters: lineStateBeforePull.releasedMeters,
-      fishDistanceMeters: lineStateBeforePull.distanceMeters,
-    });
-    const rodPullResult = rodPullSystem.update({
-      dtSec,
-      inputState: pullInput,
-      rod,
-      distanceLostBeforePullMeters:
-        prePullStrokeDistanceFrame.lostMeters,
-      fishForceKg: forceData.totalFishForceKg,
-      fishTensionKg: forceData.fishTensionKg,
-      rodLimitKg,
-      playerForceBudget,
-      playerPressureGain,
-      playerTensionBuildRate,
-      dragLimitKg: dragContext.effectiveDragLimitKg,
-      maxTackleLoadKg: dragContext.maxTackleLoadKg,
-      dragLocked: dragContext.dragLocked,
-      hardLineLimit: lineStateBeforePull.isFullyExtended,
-      lineHasReserve: hasLineReserve(lineStateBeforePull),
-      lineLengthMeters: lineStateBeforePull.totalLengthMeters,
-      hasReel: lineStateBeforePull.hasReel,
-      fishDistanceMeters: lineStateBeforePull.distanceMeters,
-      playerPressureFatigue,
-    });
+    const prePullStrokeDistanceFrame = this.#calculateRodStrokeDistanceFrame(
+      lineStateBeforeFishMotion?.distanceMeters ?? lineStateBeforePull.distanceMeters,
+      lineStateBeforePull.distanceMeters,
+      "pre_player",
+    );
+    const recIn = this.#recoverableIn;
+    recIn.releasedMeters = lineStateBeforePull.releasedMeters;
+    recIn.fishDistanceMeters = lineStateBeforePull.distanceMeters;
+    const initialRecoverableLineMeters =
+      this.#recoverableLineCalculator.calculateRecoverableLineMeters(recIn);
+    const rpIn = this.#rodPullSysIn;
+    rpIn.dtSec = dtSec;
+    rpIn.inputState = pullInput;
+    rpIn.rod = rod;
+    rpIn.distanceLostBeforePullMeters = prePullStrokeDistanceFrame.lostMeters;
+    rpIn.fishForceKg = forceData.totalFishForceKg;
+    rpIn.fishTensionKg = forceData.fishTensionKg;
+    rpIn.rodLimitKg = rodLimitKg;
+    rpIn.playerForceBudget = playerForceBudget;
+    rpIn.playerPressureGain = playerPressureGain;
+    rpIn.playerTensionBuildRate = playerTensionBuildRate;
+    rpIn.dragLimitKg = dragContext.effectiveDragLimitKg;
+    rpIn.maxTackleLoadKg = dragContext.maxTackleLoadKg;
+    rpIn.dragLocked = dragContext.dragLocked;
+    rpIn.hardLineLimit = lineStateBeforePull.isFullyExtended;
+    rpIn.lineHasReserve = hasLineReserve(lineStateBeforePull);
+    rpIn.lineLengthMeters = lineStateBeforePull.totalLengthMeters;
+    rpIn.hasReel = lineStateBeforePull.hasReel;
+    rpIn.fishDistanceMeters = lineStateBeforePull.distanceMeters;
+    rpIn.playerPressureFatigue = playerPressureFatigue;
+    const rodPullResult = rodPullSystem.update(rpIn);
     const remainingStrokeMeters = Math.max(
       0,
       (Number(rodPullResult.maxDistanceMeters) || 0) -
@@ -97,87 +161,83 @@ export class FightRodMovementStage {
       remainingStrokeMeters,
     );
     const holdReelRecoverActive = !!holdReelRecover?.active;
-    const fishRetrieveFrame = fishRetrieveSystem.calculate({
-      dtSec,
-      rodPullResult,
-      forceData,
-      fishCondition,
-      lineDistanceMeters: lineStateBeforePull.distanceMeters,
-      landingDistanceMeters: forceData.landingDistanceMeters,
-      movementBlocked:
-        (rodStrokeMovementBlocked && !holdReelRecoverActive),
-      dragRatio: dragContext.clampedDrag,
-      dragLimitKg: dragContext.effectiveDragLimitKg,
-      dragLocked: dragContext.dragLocked,
-      dragSupported: dragContext.dragSupported,
-      lineHasReserve: hasLineReserve(lineStateBeforePull),
-      lineTaut: isLineTaut(lineStateBeforePull),
-    });
+    const frIn = this.#fishRetrieveIn;
+    frIn.dtSec = dtSec;
+    frIn.rodPullResult = rodPullResult;
+    frIn.forceData = forceData;
+    frIn.fishCondition = fishCondition;
+    frIn.lineDistanceMeters = lineStateBeforePull.distanceMeters;
+    frIn.landingDistanceMeters = forceData.landingDistanceMeters;
+    frIn.movementBlocked = rodStrokeMovementBlocked && !holdReelRecoverActive;
+    frIn.dragRatio = dragContext.clampedDrag;
+    frIn.dragLimitKg = dragContext.effectiveDragLimitKg;
+    frIn.dragLocked = dragContext.dragLocked;
+    frIn.dragSupported = dragContext.dragSupported;
+    frIn.lineHasReserve = hasLineReserve(lineStateBeforePull);
+    frIn.lineTaut = isLineTaut(lineStateBeforePull);
+    const fishRetrieveFrame = fishRetrieveSystem.calculate(frIn);
     const rodStrokeMoveCapacityMeters =
       rodPullResult.active && !rodStrokeMovementBlocked
-        ? this.#calculateAllowedPullMoveMeters({
-            requestedMoveMeters: fishRetrieveFrame.desiredMoveMeters,
+        ? this.#calculateAllowedPullMoveMeters(
+            fishRetrieveFrame.desiredMoveMeters,
             remainingStrokeMeters,
-            fishPosition: floatEntity.getPosition(),
+            floatEntity.getPosition(),
             rodTipPosition,
-          })
+          )
         : 0;
-    const holdReelRecoverMoveMeters = this.#calculateHoldReelRecoverMoveMeters({
+    const holdReelRecoverMoveMeters = this.#calculateHoldReelRecoverMoveMeters(
       dtSec,
-      fishRetrieveResult: fishRetrieveFrame,
+      fishRetrieveFrame,
       holdReelRecover,
       holdReelRecoverActive,
-    });
+    );
     const requestedRodMoveMeters = Math.min(
       fishRetrieveFrame.desiredMoveMeters,
       rodStrokeMoveCapacityMeters,
     );
-    const desiredRodMoveMeters = requestedRodMoveMeters;
-    const smoothedRodMoveMeters = this.#smoothPlayerPullAxis({
-      axis: "y",
-      desiredMoveMeters: desiredRodMoveMeters,
+    const smoothedRodMoveMeters = this.#smoothPlayerPullAxis(
+      "y",
+      requestedRodMoveMeters,
       dtSec,
-    });
-    const rodPullMovement = this.#applyRodPullMovement({
+    );
+    const pixelsPerMeter = this.#physicsConfig.getPixelsPerMeter() || 50;
+    this.#limitRadiusLineIn.lineState = lineStateBeforePull;
+    const sectorLimitRadiusPx =
+      this.#poleSector.resolvePoleFightSectorLimitRadiusPx(this.#limitRadiusLineIn);
+    const rodPullMovement = this.#applyRodPullMovement(
       floatEntity,
       rodTipPosition,
-      deltaMeters: smoothedRodMoveMeters,
-      pixelsPerMeter:
-        this.#physicsConfig.getPixelsPerMeter() ||
-        50,
+      smoothedRodMoveMeters,
+      pixelsPerMeter,
       bounds,
       checkWater,
-      limitRadiusPx: this.#poleSector.resolvePoleFightSectorLimitRadiusPx({
-        lineState: lineStateBeforePull,
-      }),
-    });
+      sectorLimitRadiusPx,
+      this.#rodPullMovement,
+    );
     const rodPullMoveMeters = rodPullMovement.meters;
-    this.#playerPullMotionSmoother.reconcileAxis({
-      axis: "y",
-      appliedMove: rodPullMoveMeters,
-      deltaTime: dtSec,
-      blocked:
-        rodPullMovement.hardBlocked ||
-        rodPullMovement.directionalBlocked ||
-        rodPullMoveMeters + 0.000001 < smoothedRodMoveMeters,
-    });
+    const srIn = this.#smootherReconcileIn;
+    srIn.axis = "y";
+    srIn.appliedMove = rodPullMoveMeters;
+    srIn.deltaTime = dtSec;
+    srIn.blocked =
+      rodPullMovement.hardBlocked ||
+      rodPullMovement.directionalBlocked ||
+      rodPullMoveMeters + 0.000001 < smoothedRodMoveMeters;
+    this.#playerPullMotionSmoother.reconcileAxis(srIn);
     const reelHoldDesiredMoveMeters = Math.min(
       Math.max(0, fishRetrieveFrame.desiredMoveMeters - rodPullMoveMeters),
       holdReelRecoverMoveMeters,
     );
-    const reelHoldMovement = this.#applyRodPullMovement({
+    const reelHoldMovement = this.#applyRodPullMovement(
       floatEntity,
       rodTipPosition,
-      deltaMeters: reelHoldDesiredMoveMeters,
-      pixelsPerMeter:
-        this.#physicsConfig.getPixelsPerMeter() ||
-        50,
+      reelHoldDesiredMoveMeters,
+      pixelsPerMeter,
       bounds,
       checkWater,
-      limitRadiusPx: this.#poleSector.resolvePoleFightSectorLimitRadiusPx({
-        lineState: lineStateBeforePull,
-      }),
-    });
+      sectorLimitRadiusPx,
+      this.#reelHoldMovement,
+    );
     const reelHoldMoveMeters = reelHoldMovement.meters;
     const totalAppliedMoveMeters = rodPullMoveMeters + reelHoldMoveMeters;
     const movementBlocked =
@@ -190,36 +250,34 @@ export class FightRodMovementStage {
       !!lineStateBeforePull.isFullyExtended ||
       rodPullMovement.hardBlocked ||
       reelHoldMovement.hardBlocked;
-    const fishRetrieveResult = fishRetrieveFrame
-      .withAppliedMovement({
-        appliedMoveMeters: totalAppliedMoveMeters,
-        movementBlocked,
-        hardTensionBlocked,
-      });
+    const amIn = this.#appliedMovementIn;
+    amIn.appliedMoveMeters = totalAppliedMoveMeters;
+    amIn.movementBlocked = movementBlocked;
+    amIn.hardTensionBlocked = hardTensionBlocked;
+    const fishRetrieveResult = fishRetrieveFrame.withAppliedMovement(amIn);
     const lineStateAfterPull = lineSystem.updateDistance(
       floatEntity.getPosition(),
       rodTipPosition,
+      this.#lineStateAfterPull,
     );
 
-    return {
-      lineStateBeforePull,
-      lineStateAfterPull,
-      initialRecoverableLineMeters,
-      rodPullResult,
-      fishRetrieveResult,
-      prePullStrokeDistanceFrame,
-      rodPullMoveMeters,
-      reelHoldMoveMeters,
-      rodPullMovementBlockReason: rodPullMovement.blockedReason,
-      reelHoldMovementBlockReason: reelHoldMovement.blockedReason,
-      hardTensionBlocked,
-      holdReelRecoverMoveMeters: holdReelRecoverActive
-        ? reelHoldMoveMeters
-        : 0,
-      previousReelHoldEngaged: !!holdReelRecover?.engaged,
-      previousReelHoldActive: holdReelRecoverActive,
-      hardLineLimitBeforeRelease: !!lineStateAfterPull.isFullyExtended,
-    };
+    const frame = this.#rodPullFrame;
+    frame.lineStateBeforePull = lineStateBeforePull;
+    frame.lineStateAfterPull = lineStateAfterPull;
+    frame.initialRecoverableLineMeters = initialRecoverableLineMeters;
+    frame.rodPullResult = rodPullResult;
+    frame.fishRetrieveResult = fishRetrieveResult;
+    frame.prePullStrokeDistanceFrame = prePullStrokeDistanceFrame;
+    frame.rodPullMoveMeters = rodPullMoveMeters;
+    frame.reelHoldMoveMeters = reelHoldMoveMeters;
+    frame.rodPullMovementBlockReason = rodPullMovement.blockedReason;
+    frame.reelHoldMovementBlockReason = reelHoldMovement.blockedReason;
+    frame.hardTensionBlocked = hardTensionBlocked;
+    frame.holdReelRecoverMoveMeters = holdReelRecoverActive ? reelHoldMoveMeters : 0;
+    frame.previousReelHoldEngaged = !!holdReelRecover?.engaged;
+    frame.previousReelHoldActive = holdReelRecoverActive;
+    frame.hardLineLimitBeforeRelease = !!lineStateAfterPull.isFullyExtended;
+    return frame;
   }
 
   recordRodStrokeDistance({
@@ -227,50 +285,40 @@ export class FightRodMovementStage {
     previousLineState,
     currentLineState,
   } = {}) {
-    const frame = this.#calculateRodStrokeDistanceFrame({
-      previousDistanceMeters: previousLineState?.distanceMeters,
-      currentDistanceMeters: currentLineState?.distanceMeters,
-      reasonPrefix: "player_frame",
-    });
-    rodPullSystem.recordDistanceMovement({
-      gainedMeters: frame.gainedMeters,
-      lostMeters: frame.lostMeters,
-      previousDistanceMeters: frame.previousDistanceMeters,
-      currentDistanceMeters: frame.currentDistanceMeters,
-      deltaMeters: frame.deltaMeters,
-      reason: frame.reason,
-    });
+    const frame = this.#calculateRodStrokeDistanceFrame(
+      previousLineState?.distanceMeters,
+      currentLineState?.distanceMeters,
+      "player_frame",
+    );
+    const rdIn = this.#recordDistanceIn;
+    rdIn.gainedMeters = frame.gainedMeters;
+    rdIn.lostMeters = frame.lostMeters;
+    rdIn.previousDistanceMeters = frame.previousDistanceMeters;
+    rdIn.currentDistanceMeters = frame.currentDistanceMeters;
+    rdIn.deltaMeters = frame.deltaMeters;
+    rdIn.reason = frame.reason;
+    rodPullSystem.recordDistanceMovement(rdIn);
     return frame;
   }
 
-  #calculateRodStrokeDistanceFrame({
+  #calculateRodStrokeDistanceFrame(
     previousDistanceMeters,
     currentDistanceMeters,
     reasonPrefix = "line_distance",
-  } = {}) {
-    if (!this.#rodStrokeDistanceTracker?.calculate) {
-      return {
-        previousDistanceMeters: Math.max(0, Number(previousDistanceMeters) || 0),
-        currentDistanceMeters: Math.max(0, Number(currentDistanceMeters) || 0),
-        deltaMeters: 0,
-        gainedMeters: 0,
-        lostMeters: 0,
-        reason: "distance_tracker_missing",
-      };
-    }
-    return this.#rodStrokeDistanceTracker.calculate({
-      previousDistanceMeters,
-      currentDistanceMeters,
-      reasonPrefix,
-    });
+  ) {
+    const calcIn = this.#strokeCalcIn;
+    calcIn.previousDistanceMeters = previousDistanceMeters;
+    calcIn.currentDistanceMeters = currentDistanceMeters;
+    calcIn.reasonPrefix = reasonPrefix;
+    return this.#rodStrokeDistanceTracker.calculate(calcIn);
   }
 
-  #calculateHoldReelRecoverMoveMeters({
+  #calculateHoldReelRecoverMoveMeters(
     dtSec,
     fishRetrieveResult,
     holdReelRecover,
     holdReelRecoverActive,
-  }) {
+  ) {
     if (!holdReelRecoverActive) return 0;
     const targetFishSpeed = Math.max(
       0,
@@ -342,19 +390,19 @@ export class FightRodMovementStage {
       };
     }
 
-    const config = this.#physicsConfig.getRodControlConfig() || {};
+    const config = this.#physicsConfig.getRodControlConfig() || this.#emptyObject;
     const fishPosition = floatEntity.getPosition();
     const currentLineState = lineState || lineSystem.updateDistance(
       fishPosition,
       rodTipPosition,
     );
-    const lineConstraintState = this.#lineConstraint.resolveLineConstraintState({
-      lineState: currentLineState,
-      dragContext,
-      fishRetrieveResult,
-      payoutResult: currentLineState?.lastReleaseResult,
-      config,
-    });
+    const lcIn = this.#lineConstraintIn;
+    lcIn.lineState = currentLineState;
+    lcIn.dragContext = dragContext;
+    lcIn.fishRetrieveResult = fishRetrieveResult;
+    lcIn.payoutResult = currentLineState?.lastReleaseResult;
+    lcIn.config = config;
+    const lineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
     const lineHasReserve = lineConstraintState.lineHasReserve;
     const hardLineLimit = lineConstraintState.hardLineLimit;
     const currentFrameTensionKg = Number(
@@ -368,51 +416,50 @@ export class FightRodMovementStage {
           Number(forceData?.fishTensionKg) ||
           0,
     );
-    const rodControlResult = rodControlSystem.update({
-      dtSec,
-      inputState: input,
-      fishPosition,
-      rodTipPosition,
-      baseRodTipPosition: rodControlTargetAnchor || rodTipPosition,
-      actualRodTipPosition,
-      rodLimitKg,
-      maxTackleLoadKg,
-      currentTensionKg,
-      fishTensionKg: forceData?.fishTensionKg,
-      fishVelocity: forceData?.targetVelocity,
-      playerForceBudget,
-      dragLimitKg: dragContext?.effectiveDragLimitKg,
-      dragLocked: dragContext?.dragLocked !== false,
-      lineHasReserve,
-      hardLineLimit,
-      lineConstraintState,
-      intentFrame: rodControlIntent,
-      playerPressureGain,
-      playerTensionBuildRate,
-      playerPressureFatigue,
-      config,
-    });
+    const rcIn = this.#rodControlSysIn;
+    rcIn.dtSec = dtSec;
+    rcIn.inputState = input;
+    rcIn.fishPosition = fishPosition;
+    rcIn.rodTipPosition = rodTipPosition;
+    rcIn.baseRodTipPosition = rodControlTargetAnchor || rodTipPosition;
+    rcIn.actualRodTipPosition = actualRodTipPosition;
+    rcIn.rodLimitKg = rodLimitKg;
+    rcIn.maxTackleLoadKg = maxTackleLoadKg;
+    rcIn.currentTensionKg = currentTensionKg;
+    rcIn.fishTensionKg = forceData?.fishTensionKg;
+    rcIn.fishVelocity = forceData?.targetVelocity;
+    rcIn.playerForceBudget = playerForceBudget;
+    rcIn.dragLimitKg = dragContext?.effectiveDragLimitKg;
+    rcIn.dragLocked = dragContext?.dragLocked !== false;
+    rcIn.lineHasReserve = lineHasReserve;
+    rcIn.hardLineLimit = hardLineLimit;
+    rcIn.lineConstraintState = lineConstraintState;
+    rcIn.intentFrame = rodControlIntent;
+    rcIn.playerPressureGain = playerPressureGain;
+    rcIn.playerTensionBuildRate = playerTensionBuildRate;
+    rcIn.playerPressureFatigue = playerPressureFatigue;
+    rcIn.config = config;
+    const rodControlResult = rodControlSystem.update(rcIn);
     const desiredSignedMoveMeters =
       (Number(rodControlResult.directionX) || 0) *
       Math.max(0, Number(rodControlResult.desiredMoveMeters) || 0);
     let rawSmoothedSignedMoveMeters = 0;
     if (rodControlResult.canApply) {
-      rawSmoothedSignedMoveMeters = this.#smoothPlayerPullAxis({
-        axis: "x",
-        desiredMoveMeters: desiredSignedMoveMeters,
+      rawSmoothedSignedMoveMeters = this.#smoothPlayerPullAxis(
+        "x",
+        desiredSignedMoveMeters,
         dtSec,
-      });
+      );
     } else {
       this.#playerPullMotionSmoother.resetAxis("x");
     }
-    const smoothedSignedMoveMeters = this.#limitRodControlMoveTowardTarget({
-      signedMoveMeters: rawSmoothedSignedMoveMeters,
+    const pixelsPerMeter = this.#physicsConfig.getPixelsPerMeter() || 50;
+    const smoothedSignedMoveMeters = this.#limitRodControlMoveTowardTarget(
+      rawSmoothedSignedMoveMeters,
       fishPosition,
       rodControlResult,
-      pixelsPerMeter:
-        this.#physicsConfig.getPixelsPerMeter() ||
-        50,
-    });
+      pixelsPerMeter,
+    );
     if (
       Math.abs(rawSmoothedSignedMoveMeters) > 0.000001 &&
       Math.abs(smoothedSignedMoveMeters) <= 0.000001
@@ -420,62 +467,58 @@ export class FightRodMovementStage {
       this.#playerPullMotionSmoother.resetAxis("x");
     }
     const allowedMoveMeters = Math.abs(smoothedSignedMoveMeters);
-    const movement = this.#applyRodControlMovement({
+    this.#limitRadiusConstraintIn.lineConstraintState = lineConstraintState;
+    const sectorLimitRadiusPx =
+      this.#poleSector.resolvePoleFightSectorLimitRadiusPx(this.#limitRadiusConstraintIn);
+    const movement = this.#applyRodControlMovement(
       floatEntity,
       rodTipPosition,
-      directionX: Math.sign(smoothedSignedMoveMeters),
-      deltaMeters: Math.abs(smoothedSignedMoveMeters),
-      pixelsPerMeter:
-        this.#physicsConfig.getPixelsPerMeter() ||
-        50,
+      Math.sign(smoothedSignedMoveMeters),
+      allowedMoveMeters,
+      pixelsPerMeter,
       bounds,
       checkWater,
       lineConstraintState,
-      limitRadiusPx: this.#poleSector.resolvePoleFightSectorLimitRadiusPx({
-        lineConstraintState,
-      }),
-      projectLockedMovementToArc:
-        config.lineConstraint?.projectLockedMovementToArc !== false,
-    });
-    const requestedAppliedMeters = Math.abs(smoothedSignedMoveMeters);
+      sectorLimitRadiusPx,
+      config.lineConstraint?.projectLockedMovementToArc !== false,
+      this.#rodControlMovement,
+    );
     const controlMovementBlocked =
       movement.hardBlocked ||
       movement.directionalBlocked ||
-      movement.meters + 0.000001 < requestedAppliedMeters;
-    this.#playerPullMotionSmoother.reconcileAxis({
-      axis: "x",
-      appliedMove: movement.signedMeters,
-      deltaTime: dtSec,
-      blocked: controlMovementBlocked,
-    });
-    rodControlSystem.recordAppliedMovement({
-      movedMeters: movement.meters,
-      movedPx: movement.px,
-    });
+      movement.meters + 0.000001 < allowedMoveMeters;
+    const srIn = this.#smootherReconcileIn;
+    srIn.axis = "x";
+    srIn.appliedMove = movement.signedMeters;
+    srIn.deltaTime = dtSec;
+    srIn.blocked = controlMovementBlocked;
+    this.#playerPullMotionSmoother.reconcileAxis(srIn);
+    const recMoveIn = this.#recordControlMoveIn;
+    recMoveIn.movedMeters = movement.meters;
+    recMoveIn.movedPx = movement.px;
+    rodControlSystem.recordAppliedMovement(recMoveIn);
     const updatedResult = rodControlSystem.getState() || rodControlResult;
-    Object.assign(updatedResult, {
-      phase: updatedResult.canApply
-        ? "applying_force"
-        : updatedResult.active
-          ? "blocked"
-          : "inactive",
-      allowedMoveMeters,
-      movementMode: movement.mode,
-      lineLengthLocked: lineConstraintState.lineLengthLocked,
-      radialConstraintActive: lineConstraintState.radialConstraintActive,
-    });
+    updatedResult.phase = updatedResult.canApply
+      ? "applying_force"
+      : updatedResult.active
+        ? "blocked"
+        : "inactive";
+    updatedResult.allowedMoveMeters = allowedMoveMeters;
+    updatedResult.movementMode = movement.mode;
+    updatedResult.lineLengthLocked = lineConstraintState.lineLengthLocked;
+    updatedResult.radialConstraintActive = lineConstraintState.radialConstraintActive;
     const lineStateAfterControl = lineSystem.updateDistance(
       floatEntity.getPosition(),
       rodTipPosition,
     );
-    return {
-      rodControlResult: updatedResult,
-      rodControlMoveMeters: movement.meters,
-      rodControlMovePx: movement.px,
-      rodControlMovementBlockReason: movement.blockedReason,
-      lineConstraintState,
-      lineStateAfterControl,
-    };
+    const frame = this.#rodControlFrame;
+    frame.rodControlResult = updatedResult;
+    frame.rodControlMoveMeters = movement.meters;
+    frame.rodControlMovePx = movement.px;
+    frame.rodControlMovementBlockReason = movement.blockedReason;
+    frame.lineConstraintState = lineConstraintState;
+    frame.lineStateAfterControl = lineStateAfterControl;
+    return frame;
   }
 
   #emptyRodControlResult(blockedReason = "no_input") {
@@ -525,12 +568,12 @@ export class FightRodMovementStage {
     };
   }
 
-  #calculateAllowedPullMoveMeters({
+  #calculateAllowedPullMoveMeters(
     requestedMoveMeters,
     remainingStrokeMeters,
     fishPosition,
     rodTipPosition,
-  }) {
+  ) {
     const requested = Math.max(0, Number(requestedMoveMeters) || 0);
     const remainingStroke = Math.max(0, Number(remainingStrokeMeters) || 0);
     if (requested <= 0 || remainingStroke <= 0) return 0;
@@ -545,25 +588,25 @@ export class FightRodMovementStage {
     return Math.min(requested, remainingStroke / yRatio);
   }
 
-  #smoothPlayerPullAxis({ axis, desiredMoveMeters, dtSec }) {
+  #smoothPlayerPullAxis(axis, desiredMoveMeters, dtSec) {
     const config =
       this.#physicsConfig.getPlayerPullMotionConfig() ||
       this.#getRuntimePhysicsConfig()?.fight?.playerPullMotion ||
-      {};
-    return this.#playerPullMotionSmoother.updateAxis({
-      axis,
-      desiredMove: Number(desiredMoveMeters) || 0,
-      deltaTime: dtSec,
-      config,
-    }).move;
+      this.#emptyObject;
+    const suIn = this.#smootherUpdateIn;
+    suIn.axis = axis;
+    suIn.desiredMove = Number(desiredMoveMeters) || 0;
+    suIn.deltaTime = dtSec;
+    suIn.config = config;
+    return this.#playerPullMotionSmoother.updateAxis(suIn).move;
   }
 
-  #limitRodControlMoveTowardTarget({
+  #limitRodControlMoveTowardTarget(
     signedMoveMeters,
     fishPosition,
     rodControlResult,
     pixelsPerMeter,
-  }) {
+  ) {
     const move = Number(signedMoveMeters) || 0;
     if (move === 0) return 0;
     if (rodControlResult?.active !== true) return move;
@@ -587,62 +630,55 @@ export class FightRodMovementStage {
     return direction * Math.min(Math.abs(move), maxMoveMeters);
   }
 
-  #applyRodPullMovement({
+  #applyRodPullMovement(
     floatEntity,
     rodTipPosition,
     deltaMeters,
     pixelsPerMeter,
     bounds,
     checkWater,
-    limitRadiusPx = 0,
-  }) {
+    limitRadiusPx,
+    out,
+  ) {
     const meters = Math.max(0, Number(deltaMeters) || 0);
-    if (meters <= 0) return this.#movementResult();
+    if (meters <= 0) return this.#writeMovementResult(out, 0, 0, 0, 0, 0, "none", false, false, "none");
 
     const position = floatEntity.getPosition();
     const dx = rodTipPosition.x - position.x;
     const dy = rodTipPosition.y - position.y;
     const distancePx = Math.hypot(dx, dy);
     if (distancePx <= 0.001) {
-      return this.#movementResult({ blockedReason: "target_reached" });
+      return this.#writeMovementResult(out, 0, 0, 0, 0, 0, "target_reached", false, false, "none");
     }
 
     const scale = Math.max(1, Number(pixelsPerMeter) || 50);
     const movePx = Math.min(distancePx, meters * scale);
-    const rawNext = {
-      x: position.x + (dx / distancePx) * movePx,
-      y: position.y + (dy / distancePx) * movePx,
-    };
-    const next = this.#clampToBounds(
-      rawNext,
-      bounds,
-    );
+    const rawNext = this.#rawNextPoint;
+    rawNext.x = position.x + (dx / distancePx) * movePx;
+    rawNext.y = position.y + (dy / distancePx) * movePx;
+    const next = this.#clampToBounds(rawNext, bounds, this.#clampedNextPoint);
     let hardBlocked =
       Math.abs(next.x - rawNext.x) > 0.001 ||
       Math.abs(next.y - rawNext.y) > 0.001;
     let blockedReason = hardBlocked ? "bounds_blocked" : "none";
 
     if (typeof checkWater === "function" && !checkWater(next.x, next.y)) {
-      const waterEdgePoint = this.#findLastWaterPoint({
-        from: position,
-        to: next,
-        checkWater,
-      });
+      const waterEdgePoint = this.#findLastWaterPoint(position, next, checkWater);
       hardBlocked = true;
       blockedReason = "water_blocked";
       if (!waterEdgePoint) {
-        return this.#movementResult({ blockedReason, hardBlocked });
+        return this.#writeMovementResult(out, 0, 0, 0, 0, 0, blockedReason, hardBlocked, false, "none");
       }
       next.x = waterEdgePoint.x;
       next.y = waterEdgePoint.y;
     }
 
-    const sectorFrame = this.#poleSector.applyPoleFightSectorMovement({
-      fromPosition: position,
-      proposedPosition: next,
-      origin: rodTipPosition,
-      limitRadiusPx,
-    });
+    const smIn = this.#sectorMoveIn;
+    smIn.fromPosition = position;
+    smIn.proposedPosition = next;
+    smIn.origin = rodTipPosition;
+    smIn.limitRadiusPx = limitRadiusPx;
+    const sectorFrame = this.#poleSector.applyPoleFightSectorMovement(smIn);
     const directionalBlocked = sectorFrame.clamped === true;
     if (directionalBlocked && blockedReason === "none") {
       blockedReason = "pole_fight_sector";
@@ -651,15 +687,21 @@ export class FightRodMovementStage {
     const appliedPx = Math.hypot(next.x - position.x, next.y - position.y);
     position.x = next.x;
     position.y = next.y;
-    return this.#movementResult({
-      meters: appliedPx / scale,
+    return this.#writeMovementResult(
+      out,
+      appliedPx / scale,
+      0,
+      0,
+      0,
+      0,
       blockedReason,
       hardBlocked,
       directionalBlocked,
-    });
+      "none",
+    );
   }
 
-  #applyRodControlMovement({
+  #applyRodControlMovement(
     floatEntity,
     rodTipPosition,
     directionX,
@@ -668,32 +710,32 @@ export class FightRodMovementStage {
     bounds,
     checkWater,
     lineConstraintState,
-    limitRadiusPx = 0,
+    limitRadiusPx,
     projectLockedMovementToArc,
-  }) {
+    out,
+  ) {
     const direction = Math.sign(Number(directionX) || 0);
     const meters = Math.max(0, Number(deltaMeters) || 0);
     if (direction === 0 || meters <= 0) {
-      return this.#movementResult();
+      return this.#writeMovementResult(out, 0, 0, 0, 0, 0, "none", false, false, "none");
     }
 
     const position = floatEntity.getPosition();
     const scale = Math.max(1, Number(pixelsPerMeter) || 50);
     const requestedMovePx = meters * scale;
-    const rawNext = this.#rodControlMovementProjector.resolveNextPoint({
-      position,
-      rodTipPosition,
-      directionX: direction,
-      deltaMeters: meters,
-      pixelsPerMeter: scale,
-      lineConstraintState,
-      projectLockedMovementToArc,
-    });
-    const movementStart = {
-      x: Number(rawNext.normalizedStartX) || position.x,
-      y: Number(rawNext.normalizedStartY) || position.y,
-    };
-    const next = this.#clampToBounds(rawNext, bounds);
+    const pIn = this.#projectorIn;
+    pIn.position = position;
+    pIn.rodTipPosition = rodTipPosition;
+    pIn.directionX = direction;
+    pIn.deltaMeters = meters;
+    pIn.pixelsPerMeter = scale;
+    pIn.lineConstraintState = lineConstraintState;
+    pIn.projectLockedMovementToArc = projectLockedMovementToArc;
+    const rawNext = this.#rodControlMovementProjector.resolveNextPoint(pIn);
+    const movementStart = this.#movementStartPoint;
+    movementStart.x = Number(rawNext.normalizedStartX) || position.x;
+    movementStart.y = Number(rawNext.normalizedStartY) || position.y;
+    const next = this.#clampToBounds(rawNext, bounds, this.#clampedNextPoint);
     let hardBlocked =
       Math.abs(next.x - rawNext.x) > 0.001 ||
       Math.abs(next.y - rawNext.y) > 0.001;
@@ -701,33 +743,36 @@ export class FightRodMovementStage {
     let postProjectionClamped = hardBlocked;
 
     if (typeof checkWater === "function" && !checkWater(next.x, next.y)) {
-      const waterEdgePoint = this.#findLastWaterPoint({
-        from: movementStart,
-        to: next,
-        checkWater,
-      });
+      const waterEdgePoint = this.#findLastWaterPoint(movementStart, next, checkWater);
       hardBlocked = true;
       postProjectionClamped = true;
       blockedReason = "water_blocked";
       if (!waterEdgePoint) {
         position.x = movementStart.x;
         position.y = movementStart.y;
-        return this.#movementResult({
+        return this.#writeMovementResult(
+          out,
+          0,
+          0,
+          0,
+          0,
+          rawNext.constraintCorrectionPx,
           blockedReason,
           hardBlocked,
-          constraintCorrectionPx: rawNext.constraintCorrectionPx,
-        });
+          false,
+          "none",
+        );
       }
       next.x = waterEdgePoint.x;
       next.y = waterEdgePoint.y;
     }
 
-    const sectorFrame = this.#poleSector.applyPoleFightSectorMovement({
-      fromPosition: movementStart,
-      proposedPosition: next,
-      origin: rodTipPosition,
-      limitRadiusPx,
-    });
+    const smIn = this.#sectorMoveIn;
+    smIn.fromPosition = movementStart;
+    smIn.proposedPosition = next;
+    smIn.origin = rodTipPosition;
+    smIn.limitRadiusPx = limitRadiusPx;
+    const sectorFrame = this.#poleSector.applyPoleFightSectorMovement(smIn);
     const directionalBlocked = sectorFrame.clamped === true;
     if (directionalBlocked) {
       postProjectionClamped = true;
@@ -750,51 +795,61 @@ export class FightRodMovementStage {
 
     position.x = next.x;
     position.y = next.y;
-    return this.#movementResult({
-      meters: movementInvariantViolated ? meters : appliedControlPx / scale,
-      px: movementInvariantViolated ? requestedMovePx : appliedControlPx,
-      signedMeters: direction * (
-        movementInvariantViolated ? meters : appliedControlPx / scale
-      ),
-      requestedPx: requestedMovePx,
-      blockedReason: movementInvariantViolated
-        ? "movement_invariant_violation"
-        : blockedReason,
-      hardBlocked: hardBlocked || movementInvariantViolated,
+    const finalMeters = movementInvariantViolated ? meters : appliedControlPx / scale;
+    const finalPx = movementInvariantViolated ? requestedMovePx : appliedControlPx;
+    return this.#writeMovementResult(
+      out,
+      finalMeters,
+      finalPx,
+      direction * finalMeters,
+      requestedMovePx,
+      rawNext.constraintCorrectionPx,
+      movementInvariantViolated ? "movement_invariant_violation" : blockedReason,
+      hardBlocked || movementInvariantViolated,
       directionalBlocked,
-      constraintCorrectionPx: rawNext.constraintCorrectionPx,
-      mode: rawNext.mode,
-    });
+      rawNext.mode,
+    );
   }
 
-  #movementResult({
-    meters = 0,
-    px = 0,
-    signedMeters = 0,
-    requestedPx = 0,
-    constraintCorrectionPx = 0,
-    blockedReason = "none",
-    hardBlocked = false,
-    directionalBlocked = false,
-    mode = "none",
-  } = {}) {
+  #createMovementResult() {
     return {
-      meters: Math.max(0, Number(meters) || 0),
-      px: Math.max(0, Number(px) || 0),
-      signedMeters: Number(signedMeters) || 0,
-      requestedPx: Math.max(0, Number(requestedPx) || 0),
-      constraintCorrectionPx: Math.max(
-        0,
-        Number(constraintCorrectionPx) || 0,
-      ),
-      blockedReason,
-      hardBlocked: !!hardBlocked,
-      directionalBlocked: !!directionalBlocked,
-      mode,
+      meters: 0,
+      px: 0,
+      signedMeters: 0,
+      requestedPx: 0,
+      constraintCorrectionPx: 0,
+      blockedReason: "none",
+      hardBlocked: false,
+      directionalBlocked: false,
+      mode: "none",
     };
   }
 
-  #findLastWaterPoint({ from, to, checkWater }) {
+  #writeMovementResult(
+    out,
+    meters,
+    px,
+    signedMeters,
+    requestedPx,
+    constraintCorrectionPx,
+    blockedReason,
+    hardBlocked,
+    directionalBlocked,
+    mode,
+  ) {
+    out.meters = Math.max(0, Number(meters) || 0);
+    out.px = Math.max(0, Number(px) || 0);
+    out.signedMeters = Number(signedMeters) || 0;
+    out.requestedPx = Math.max(0, Number(requestedPx) || 0);
+    out.constraintCorrectionPx = Math.max(0, Number(constraintCorrectionPx) || 0);
+    out.blockedReason = blockedReason || "none";
+    out.hardBlocked = !!hardBlocked;
+    out.directionalBlocked = !!directionalBlocked;
+    out.mode = mode || "none";
+    return out;
+  }
+
+  #findLastWaterPoint(from, to, checkWater) {
     if (!checkWater(from.x, from.y)) return null;
 
     let low = 0;
@@ -823,16 +878,19 @@ export class FightRodMovementStage {
     return this.#waterProbePoint;
   }
 
-  #clampToBounds(point, bounds) {
-    if (!bounds) return point;
+  #clampToBounds(point, bounds, out) {
+    if (!bounds) {
+      out.x = point.x;
+      out.y = point.y;
+      return out;
+    }
     const minX = Number.isFinite(Number(bounds.left)) ? Number(bounds.left) : -Infinity;
     const maxX = Number.isFinite(Number(bounds.right)) ? Number(bounds.right) : Infinity;
     const minY = Number.isFinite(Number(bounds.top)) ? Number(bounds.top) : -Infinity;
     const maxY = Number.isFinite(Number(bounds.bottom)) ? Number(bounds.bottom) : Infinity;
-    return {
-      x: Math.max(minX, Math.min(maxX, point.x)),
-      y: Math.max(minY, Math.min(maxY, point.y)),
-    };
+    out.x = Math.max(minX, Math.min(maxX, point.x));
+    out.y = Math.max(minY, Math.min(maxY, point.y));
+    return out;
   }
 
   #getRuntimePhysicsConfig() {

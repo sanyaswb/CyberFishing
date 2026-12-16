@@ -36,14 +36,14 @@ export class FightPhysicsPipeline {
     "write_debug_snapshot",
   ]);
 
-  #now;
+  #frame;
 
   // now: the injected high-resolution clock (platform); without it a frame reads Date.now().
   constructor({ now = null } = {}) {
-    this.#now = now;
+    this.#frame = new FightPhysicsPipelineFrame(FightPhysicsPipeline.STEPS, now);
   }
 
-  startFrame() {
-    return new FightPhysicsPipelineFrame(FightPhysicsPipeline.STEPS, this.#now);
+  startFrame(recordTimings = false) {
+    return this.#frame.reset(recordTimings);
   }
 }

@@ -9,9 +9,32 @@ export class FishRetrieveSystem {
   #dragForceCalculator = new DragForceCalculator();
   #forceInput = {};
   #forceFrame = {};
+  #awayDir = { x: 0, y: 0 };
+  #targetVelocity = { x: 0, y: 0 };
+  #dragInput = {
+    fishOppositionKg: 0,
+    effectiveRodHoldKg: 0,
+    awayDir: null,
+    dragRatio: 0,
+    dragLimitKg: 0,
+    lineHasReserve: true,
+    lineTaut: true,
+    dragLocked: false,
+    dragSupported: true,
+    targetVelocity: null,
+    waterMotionResistance: 1000,
+    waterSpeedMultiplier: 64,
+    fishBaseSpeed: 1,
+    fishStateSpeedMultiplier: 1,
+    pixelsPerMeter: 50,
+  };
+  #result = new FishRetrieveResult();
+  #emptyObject = Object.freeze({});
 
   constructor(configSource = {}) {
     this.#configSource = configSource || {};
+    this.#dragInput.awayDir = this.#awayDir;
+    this.#dragInput.targetVelocity = this.#targetVelocity;
   }
 
   calculate({
@@ -30,56 +53,64 @@ export class FishRetrieveSystem {
     dragSupported = true,
     lineHasReserve = true,
   } = {}) {
-    const water = this.#resolveWaterConfig();
-    const tension = this.#resolveTensionConfig();
-    const rodHold = this.#resolveRodHoldConfig();
+    const source = this.#configSource;
+    const rawWater = source?.getWaterConfig?.() || source?.water || this.#emptyObject;
+    const tautBodyResistancePerKg = nonNegativeFiniteOr(rawWater.tautBodyResistancePerKg, 0.2);
+    const motionResistance = nonNegativeFiniteOr(rawWater.motionResistance, 1000);
+    const speedMultiplier = nonNegativeFiniteOr(rawWater.speedMultiplier, 64);
+
+    const rawTension = source?.getFightTensionConfig?.() || source?.tension || this.#emptyObject;
+    const movableHoldTensionCapRatio = nonNegativeFiniteOr(rawTension.movableHoldTensionCapRatio, 1);
+
+    const rawRodHold = source?.getRodHoldConfig?.() || source?.rodHold || this.#emptyObject;
+    const rodHoldTensionCeilingMultiplier = nonNegativeFiniteOr(rawRodHold.tensionCeilingMultiplier, 1);
+
+    const playerPullPressureKg = this.#resolvePlayerPullPressure(rodPullResult);
+    const fishBaseSpeed = nonNegativeFiniteOr(forceData?.fishBaseSpeed, 1);
+    const fishStateSpeedMultiplier = nonNegativeFiniteOr(forceData?.fishStateSpeedMultiplier, 1);
+
     // Spec 192: the force input and result are this system's records, written in place (read within this call).
     const input = this.#forceInput;
     input.fishWeightKg = this.#resolveFishWeight(forceData);
     input.fishBasePower = nonNegativeFiniteOr(forceData?.fishBasePower, 1);
-    input.fishBaseSpeed = nonNegativeFiniteOr(forceData?.fishBaseSpeed, 1);
+    input.fishBaseSpeed = fishBaseSpeed;
     input.fishStateForceMultiplier = nonNegativeFiniteOr(forceData?.fishStateForceMultiplier, 1);
-    input.fishStateSpeedMultiplier = nonNegativeFiniteOr(forceData?.fishStateSpeedMultiplier, 1);
+    input.fishStateSpeedMultiplier = fishStateSpeedMultiplier;
     input.directionMultiplier = nonNegativeFiniteOr(forceData?.directionResistanceMultiplier, 1);
-    input.tautBodyResistancePerKg = water.tautBodyResistancePerKg;
+    input.tautBodyResistancePerKg = tautBodyResistancePerKg;
     input.rodLimitKg = nonNegativeFiniteOr(rodPullResult?.rodLimitKg);
     input.rodHoldTensionCeilingMultiplier =
-      nonNegativeFiniteOr(rodPullResult?.tensionCeilingMultiplier, rodHold.tensionCeilingMultiplier);
-    input.rodHoldKg = this.#resolvePlayerPullPressure(rodPullResult);
+      nonNegativeFiniteOr(rodPullResult?.tensionCeilingMultiplier, rodHoldTensionCeilingMultiplier);
+    input.rodHoldKg = playerPullPressureKg;
     input.rodAngleMultiplier = this.#ratio(forceData?.player?.anglePenalty, 1);
     input.holdTensionRatio = this.#ratio(rodPullResult?.holdTensionRatio, 1);
-    input.movableHoldTensionCapRatio = tension.movableHoldTensionCapRatio;
+    input.movableHoldTensionCapRatio = movableHoldTensionCapRatio;
     input.fishCanMoveTowardPlayer = true;
-    input.waterMotionResistance = water.motionResistance;
-    input.waterSpeedMultiplier = water.speedMultiplier;
+    input.waterMotionResistance = motionResistance;
+    input.waterSpeedMultiplier = speedMultiplier;
     const frame = this.#calculator.calculate(input, this.#forceFrame);
     const pixelsPerMeter = this.#resolvePixelsPerMeter();
-    const dragFrame = this.#dragForceCalculator.calculate({
-      fishOppositionKg: frame.fishOppositionKg,
-      effectiveRodHoldKg: frame.effectiveRodHoldKg,
-      awayDir: {
-        x: Number(forceData?.awayDirX) || 0,
-        y: Number(forceData?.awayDirY) || 0,
-      },
-      dragRatio,
-      dragLimitKg,
-      lineHasReserve,
-      lineTaut,
-      dragLocked,
-      dragSupported,
-      targetVelocity: {
-        x: forceData?.modelFishEscapeVelocityX,
-        y: forceData?.modelFishEscapeVelocityY,
-      },
-      waterMotionResistance: water.motionResistance,
-      waterSpeedMultiplier: water.speedMultiplier,
-      fishBaseSpeed: nonNegativeFiniteOr(forceData?.fishBaseSpeed, 1),
-      fishStateSpeedMultiplier: nonNegativeFiniteOr(
-        forceData?.fishStateSpeedMultiplier,
-        1,
-      ),
-      pixelsPerMeter,
-    });
+
+    this.#awayDir.x = Number(forceData?.awayDirX) || 0;
+    this.#awayDir.y = Number(forceData?.awayDirY) || 0;
+    this.#targetVelocity.x = forceData?.modelFishEscapeVelocityX;
+    this.#targetVelocity.y = forceData?.modelFishEscapeVelocityY;
+    const dragIn = this.#dragInput;
+    dragIn.fishOppositionKg = frame.fishOppositionKg;
+    dragIn.effectiveRodHoldKg = frame.effectiveRodHoldKg;
+    dragIn.dragRatio = dragRatio;
+    dragIn.dragLimitKg = dragLimitKg;
+    dragIn.lineHasReserve = lineHasReserve;
+    dragIn.lineTaut = lineTaut;
+    dragIn.dragLocked = dragLocked;
+    dragIn.dragSupported = dragSupported;
+    dragIn.waterMotionResistance = motionResistance;
+    dragIn.waterSpeedMultiplier = speedMultiplier;
+    dragIn.fishBaseSpeed = fishBaseSpeed;
+    dragIn.fishStateSpeedMultiplier = fishStateSpeedMultiplier;
+    dragIn.pixelsPerMeter = pixelsPerMeter;
+    const dragFrame = this.#dragForceCalculator.calculate(dragIn);
+
     const dt = Math.max(0, Number(dtSec) || 0);
     const desiredMoveMeters = frame.towardPlayerSpeedMps * dt;
     const movementControlRatio =
@@ -99,89 +130,59 @@ export class FishRetrieveSystem {
     rodPullResult.tensionCeilingKg = frame.rodHoldTensionCeilingKg;
     rodPullResult.fishTensionKg = frame.fishTensionKg;
 
-    return new FishRetrieveResult({
-      holdRatio: this.#resolveHoldRatio(rodPullResult),
-      playerPullPressureKg: this.#resolvePlayerPullPressure(rodPullResult),
-      fishPassiveKg: frame.fishPassiveKg,
-      fishActiveKg: frame.fishActiveKg,
-      fishOppositionKg: frame.fishOppositionKg,
-      fishTensionKg: frame.fishTensionKg,
-      rodHoldTensionCeilingMultiplier:
-        frame.rodHoldTensionCeilingMultiplier,
-      rodHoldTensionCeilingKg: frame.rodHoldTensionCeilingKg,
-      rodHoldMaxKg: frame.rodHoldMaxKg,
-      effectiveRodHoldKg: frame.effectiveRodHoldKg,
-      rawPlayerHoldTensionKg: frame.rawPlayerHoldTensionKg,
-      movableHoldTensionCapKg: frame.movableHoldTensionCapKg,
-      movableHoldTensionCapRatio: tension.movableHoldTensionCapRatio,
-      movableHoldTensionCapApplied: frame.movableHoldTensionCapApplied,
-      fishCanMoveTowardPlayer: true,
-      playerHoldTensionKg: frame.playerHoldTensionKg,
-      totalTensionKg: frame.totalTensionKg,
-      netForceKg: frame.netForceKg,
-      fishWonForceKg: dragFrame.fishWonForceKg,
-      fishWonRadialForceKg: dragFrame.fishWonRadialForceKg,
-      fishWonYForceKg: dragFrame.fishWonYForceKg,
-      radialAwayRatio: dragFrame.radialAwayRatio,
-      yAwayRatio: dragFrame.yAwayRatio,
-      dragBlockedForceKg: dragFrame.dragBlockedForceKg,
-      radialEscapeForceKg: dragFrame.radialEscapeForceKg,
-      radialSpeedPxPerSec: dragFrame.radialSpeedPxPerSec,
-      finalRadialSpeedPxPerSec: dragFrame.finalRadialSpeedPxPerSec,
-      outwardRadialSpeedPxPerSec:
-        dragFrame.outwardRadialSpeedPxPerSec,
-      tangentSpeedPxPerSec: dragFrame.tangentSpeedPxPerSec,
-      excessYForceKg: dragFrame.excessYForceKg,
-      yEscapeForceKg: dragFrame.yEscapeForceKg,
-      shouldSlipDrag: dragFrame.shouldSlipDrag,
-      speedMps: frame.speedMps,
-      towardPlayerSpeedMps: frame.towardPlayerSpeedMps,
-      awaySpeedMps: frame.awaySpeedMps,
-      desiredMoveMeters,
-      movementControlRatio,
-      movementBlocked,
-      balanceState,
-      actualSlackMeters,
-      lineTaut,
-    });
+    const out = this.#result;
+    out.holdRatio = this.#resolveHoldRatio(rodPullResult);
+    out.playerPullPressureKg = playerPullPressureKg;
+    out.fishPassiveKg = frame.fishPassiveKg;
+    out.fishActiveKg = frame.fishActiveKg;
+    out.fishOppositionKg = frame.fishOppositionKg;
+    out.fishTensionKg = frame.fishTensionKg;
+    out.rodHoldTensionCeilingMultiplier = frame.rodHoldTensionCeilingMultiplier;
+    out.rodHoldTensionCeilingKg = frame.rodHoldTensionCeilingKg;
+    out.rodHoldMaxKg = frame.rodHoldMaxKg;
+    out.effectiveRodHoldKg = frame.effectiveRodHoldKg;
+    out.rawPlayerHoldTensionKg = frame.rawPlayerHoldTensionKg;
+    out.movableHoldTensionCapKg = frame.movableHoldTensionCapKg;
+    out.movableHoldTensionCapRatio = movableHoldTensionCapRatio;
+    out.movableHoldTensionCapApplied = !!frame.movableHoldTensionCapApplied;
+    out.fishCanMoveTowardPlayer = true;
+    out.playerHoldTensionKg = frame.playerHoldTensionKg;
+    out.totalTensionKg = frame.totalTensionKg;
+    out.netForceKg = frame.netForceKg;
+    out.fishWonForceKg = dragFrame.fishWonForceKg;
+    out.fishWonRadialForceKg = dragFrame.fishWonRadialForceKg;
+    out.fishWonYForceKg = dragFrame.fishWonYForceKg;
+    out.radialAwayRatio = dragFrame.radialAwayRatio;
+    out.yAwayRatio = dragFrame.radialAwayRatio;
+    out.dragBlockedForceKg = dragFrame.dragBlockedForceKg;
+    out.excessYForceKg = dragFrame.excessYForceKg;
+    out.yEscapeForceKg = dragFrame.yEscapeForceKg;
+    out.radialEscapeForceKg = dragFrame.radialEscapeForceKg;
+    out.radialSpeedPxPerSec = dragFrame.radialSpeedPxPerSec;
+    out.finalRadialSpeedPxPerSec = dragFrame.finalRadialSpeedPxPerSec;
+    out.outwardRadialSpeedPxPerSec = dragFrame.outwardRadialSpeedPxPerSec;
+    out.tangentSpeedPxPerSec = dragFrame.tangentSpeedPxPerSec;
+    out.shouldSlipDrag = !!dragFrame.shouldSlipDrag;
+    out.speedMps = frame.speedMps;
+    out.towardPlayerSpeedMps = frame.towardPlayerSpeedMps;
+    out.awaySpeedMps = frame.awaySpeedMps;
+    out.desiredMoveMeters = desiredMoveMeters;
+    out.appliedMoveMeters = 0;
+    out.movementControlRatio = movementControlRatio;
+    out.movementBlocked = !!movementBlocked;
+    out.tensionBlocked = false;
+    out.balanceState = balanceState;
+    out.actualSlackMeters = Math.max(0, Number(actualSlackMeters) || 0);
+    out.lineTaut = lineTaut !== false;
+    out.lineTensionKg = out.totalTensionKg;
+    out.usefulPullForceKg = out.effectiveRodHoldKg;
+    out.retrieveSpeedMetersPerSecond = out.speedMps;
+    out.actualFishPullSpeedMetersPerSecond = out.towardPlayerSpeedMps;
+    out.targetFishPullSpeedMetersPerSecond = out.towardPlayerSpeedMps;
+    return out;
   }
 
   reset() {
-  }
-
-  #resolveWaterConfig() {
-    const source = this.#configSource;
-    const water = source?.getWaterConfig?.() || source?.water || {};
-    return {
-      tautBodyResistancePerKg: nonNegativeFiniteOr(
-        water.tautBodyResistancePerKg,
-        0.2,
-      ),
-      motionResistance: nonNegativeFiniteOr(water.motionResistance, 1000),
-      speedMultiplier: nonNegativeFiniteOr(water.speedMultiplier, 64),
-    };
-  }
-
-  #resolveTensionConfig() {
-    const source = this.#configSource;
-    const tension = source?.getFightTensionConfig?.() || source?.tension || {};
-    return {
-      movableHoldTensionCapRatio: nonNegativeFiniteOr(
-        tension.movableHoldTensionCapRatio,
-        1,
-      ),
-    };
-  }
-
-  #resolveRodHoldConfig() {
-    const source = this.#configSource;
-    const rodHold = source?.getRodHoldConfig?.() || source?.rodHold || {};
-    return {
-      tensionCeilingMultiplier: nonNegativeFiniteOr(
-        rodHold.tensionCeilingMultiplier,
-        1,
-      ),
-    };
   }
 
   #resolvePixelsPerMeter() {

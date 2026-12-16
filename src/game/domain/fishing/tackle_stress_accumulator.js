@@ -10,16 +10,38 @@ export class TackleStressAccumulator {
   #lastStressGainPerSecond = 0;
   #lastFailureChance = 0;
   #lastOverloadKg = 0;
+  // Spec 192: producer-owned result record, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #resultRecord = {
+    failureTriggered: false,
+    guaranteed: false,
+    stressValue: 0,
+    stressCapacity: 1,
+    stressRatio: 0,
+    overloadKg: 0,
+    stressWasOverloaded: false,
+    stressGainPerSecond: 0,
+    stressRecoveryPerSecond: 0.35,
+    failureRollTimerMs: 0,
+    failureRollIntervalMs: 500,
+    failureChance: 0,
+    failureRollChance: 0,
+    lastRollValue: null,
+    lastRollPassed: false,
+    guaranteedFailure: false,
+    failureSource: null,
+  };
 
   update({
     effectiveTensionKg = 0,
     mainTackleLimitKg = 1,
     dtSec = 0,
-    config = {},
+    config = null,
     rng = null,
   } = {}) {
-    const stressConfig = config.stress || {};
-    const rollConfig = config.failureRoll || {};
+    const cfg = config || this.#emptyObject;
+    const stressConfig = cfg.stress || this.#emptyObject;
+    const rollConfig = cfg.failureRoll || this.#emptyObject;
     const capacity = this.#positive(stressConfig.capacity, 1);
     const baseGainPerSecond = this.#nonNegative(
       stressConfig.baseGainPerSecond,
@@ -53,11 +75,8 @@ export class TackleStressAccumulator {
     }
     this.#stressValue = clampNumber(this.#stressValue, 0, capacity);
 
-    const stressRatio = this.getStressRatio(capacity);
-    const failureChance = this.calculateFailureChance({
-      stressRatio,
-      chanceScale,
-    });
+    const stressRatio = clampNumber(this.#stressValue / capacity, 0, 1);
+    const failureChance = clampNumber(stressRatio * chanceScale, 0, 1);
     this.#lastFailureChance = failureChance;
 
     // TK-413: the tackle fails only while it is overloaded; a stress that is fading after the load fell below the
@@ -65,26 +84,20 @@ export class TackleStressAccumulator {
     if (overloadKg <= 0) {
       this.#rollTimerMs = 0;
       this.#lastRollPassed = false;
-      return this.#result({ capacity, recoveryPerSecond, intervalMs });
+      return this.#writeResult(capacity, stressRatio, recoveryPerSecond, intervalMs, false, false);
     }
 
     if (stressRatio >= 1) {
       this.#lastGuaranteedFailure = true;
       this.#lastFailureSource = "guaranteed";
       this.#lastRollPassed = true;
-      return this.#result({
-        capacity,
-        recoveryPerSecond,
-        intervalMs,
-        failureTriggered: true,
-        guaranteed: true,
-      });
+      return this.#writeResult(capacity, stressRatio, recoveryPerSecond, intervalMs, true, true);
     }
 
     if (stressRatio <= minStressToRoll) {
       this.#rollTimerMs = 0;
       this.#lastRollPassed = false;
-      return this.#result({ capacity, recoveryPerSecond, intervalMs });
+      return this.#writeResult(capacity, stressRatio, recoveryPerSecond, intervalMs, false, false);
     }
 
     this.#rollTimerMs += dt * 1000;
@@ -94,17 +107,18 @@ export class TackleStressAccumulator {
       this.#lastRollValue = rollValue;
       this.#lastRollPassed = rollValue < failureChance;
       this.#lastFailureSource = this.#lastRollPassed ? "roll" : null;
-      return this.#result({
+      return this.#writeResult(
         capacity,
+        stressRatio,
         recoveryPerSecond,
         intervalMs,
-        failureTriggered: this.#lastRollPassed,
-        guaranteed: false,
-      });
+        this.#lastRollPassed,
+        false,
+      );
     }
 
     this.#lastRollPassed = false;
-    return this.#result({ capacity, recoveryPerSecond, intervalMs });
+    return this.#writeResult(capacity, stressRatio, recoveryPerSecond, intervalMs, false, false);
   }
 
   reset() {
@@ -152,18 +166,26 @@ export class TackleStressAccumulator {
     };
   }
 
-  #result({
-    capacity,
-    recoveryPerSecond,
-    intervalMs,
-    failureTriggered = false,
-    guaranteed = false,
-  }) {
-    return {
-      failureTriggered,
-      guaranteed,
-      ...this.getDiagnostics({ capacity, recoveryPerSecond, intervalMs }),
-    };
+  #writeResult(capacity, stressRatio, recoveryPerSecond, intervalMs, failureTriggered, guaranteed) {
+    const out = this.#resultRecord;
+    out.failureTriggered = failureTriggered;
+    out.guaranteed = guaranteed;
+    out.stressValue = this.#stressValue;
+    out.stressCapacity = capacity;
+    out.stressRatio = stressRatio;
+    out.overloadKg = this.#lastOverloadKg;
+    out.stressWasOverloaded = this.#lastOverloadKg > 0;
+    out.stressGainPerSecond = this.#lastStressGainPerSecond;
+    out.stressRecoveryPerSecond = recoveryPerSecond;
+    out.failureRollTimerMs = this.#rollTimerMs;
+    out.failureRollIntervalMs = intervalMs;
+    out.failureChance = this.#lastFailureChance;
+    out.failureRollChance = this.#lastFailureChance;
+    out.lastRollValue = this.#lastRollValue;
+    out.lastRollPassed = this.#lastRollPassed;
+    out.guaranteedFailure = this.#lastGuaranteedFailure;
+    out.failureSource = this.#lastFailureSource;
+    return out;
   }
 
   #roll(rng) {

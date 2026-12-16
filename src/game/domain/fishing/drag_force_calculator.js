@@ -9,6 +9,44 @@ import { clampUnit, nonNegativeFiniteOr } from "../../../engine/math/number_norm
  * - does not mutate entities or calculate line payout.
  */
 export class DragForceCalculator {
+  // Spec 192: producer-owned result record, rewritten in place each step.
+  #result = {
+    fishWonForceKg: 0,
+    fishWonRadialForceKg: 0,
+    radialEscapeForceKg: 0,
+    radialSpeedPxPerSec: 0,
+    outwardRadialSpeedPxPerSec: 0,
+    finalRadialSpeedPxPerSec: 0,
+    tangentSpeedPxPerSec: 0,
+    outwardRatio: 0,
+    radialAwayRatio: 0,
+    awayDirX: 0,
+    awayDirY: 0,
+    dragRatio: 0,
+    dragLimitKg: 0,
+    dragBlockedForceKg: 0,
+    targetXSpeedPxPerSec: 0,
+    targetYSpeedPxPerSec: 0,
+    finalXSpeedPxPerSec: 0,
+    finalYSpeedPxPerSec: 0,
+    tautFinalXSpeedPxPerSec: 0,
+    tautFinalYSpeedPxPerSec: 0,
+    lineHasReserve: true,
+    lineTaut: true,
+    dragEngaged: false,
+    dragLocked: false,
+    dragSupported: true,
+    dragCanBeExceeded: false,
+    shouldSlipDrag: false,
+    hasAwayYMovement: false,
+    fishWonYForceKg: 0,
+    yAwayRatio: 0,
+    excessYForceKg: 0,
+    yEscapeForceKg: 0,
+    dragSlowedYSpeedPxPerSec: 0,
+    excessYSpeedPxPerSec: 0,
+  };
+
   calculate({
     fishOppositionKg,
     effectiveRodHoldKg = 0,
@@ -28,24 +66,31 @@ export class DragForceCalculator {
     fishBaseSpeed = 1,
     fishStateSpeedMultiplier = 1,
     pixelsPerMeter = 50,
-  } = {}) {
+  } = {}, out = null) {
     const targetX = Number(
       targetVelocity?.x ?? targetXSpeedPxPerSec,
     ) || 0;
     const targetY = Number(
       targetVelocity?.y ?? targetYSpeedPxPerSec,
     ) || 0;
-    const hasExplicitAwayDirection =
-      Math.hypot(Number(awayDir?.x) || 0, Number(awayDir?.y) || 0) >
-      0.000001;
-    const direction = this.#resolveAwayDirection({
-      awayDir,
-      targetY,
-      yAwayRatio,
-    });
+    const awayRawX = Number(awayDir?.x) || 0;
+    const awayRawY = Number(awayDir?.y) || 0;
+    const awayLen = Math.hypot(awayRawX, awayRawY);
+    const hasExplicitAwayDirection = awayLen > 0.000001;
+    let dirX;
+    let dirY;
+    if (hasExplicitAwayDirection) {
+      dirX = awayRawX / awayLen;
+      dirY = awayRawY / awayLen;
+    } else if (clampUnit(yAwayRatio) > 0) {
+      dirX = 0;
+      dirY = Math.sign(targetY) || -1;
+    } else {
+      dirX = 0;
+      dirY = -(Math.sign(targetY) || 1);
+    }
     const targetSpeed = Math.hypot(targetX, targetY);
-    const radialSpeed =
-      targetX * direction.x + targetY * direction.y;
+    const radialSpeed = targetX * dirX + targetY * dirY;
     const outwardRadialSpeed = Math.max(0, radialSpeed);
     const projectedOutwardRatio =
       targetSpeed > 0.000001
@@ -55,8 +100,8 @@ export class DragForceCalculator {
       !hasExplicitAwayDirection && yAwayRatio !== null
         ? clampUnit(yAwayRatio)
         : projectedOutwardRatio;
-    const radialVelocityX = direction.x * radialSpeed;
-    const radialVelocityY = direction.y * radialSpeed;
+    const radialVelocityX = dirX * radialSpeed;
+    const radialVelocityY = dirY * radialSpeed;
     const tangentVelocityX = targetX - radialVelocityX;
     const tangentVelocityY = targetY - radialVelocityY;
     const tangentSpeed = Math.hypot(
@@ -64,16 +109,16 @@ export class DragForceCalculator {
       tangentVelocityY,
     );
 
+    const resolvedFishOpp = nonNegativeFiniteOr(fishOppositionKg);
     const fishWonForceKg = Math.max(
       0,
-      nonNegativeFiniteOr(fishOppositionKg) -
-        nonNegativeFiniteOr(effectiveRodHoldKg),
+      resolvedFishOpp - nonNegativeFiniteOr(effectiveRodHoldKg),
     );
     const fishWonRadialForceKg = fishWonForceKg * outwardRatio;
     // TK-411: the line runs through the drag, so on a taut line the drag carries at most its limit whatever the
     // player holds (the hold is already capped by it): the drag slips when the fish's own radial pull is above the
     // limit, and the fish then moves with its surplus over the limit.
-    const fishPullRadialForceKg = nonNegativeFiniteOr(fishOppositionKg) * outwardRatio;
+    const fishPullRadialForceKg = resolvedFishOpp * outwardRatio;
     const resolvedDragRatio = clampUnit(dragRatio);
     const resolvedDragLimitKg = nonNegativeFiniteOr(dragLimitKg);
     const dragEngaged = !!lineTaut && outwardRadialSpeed > 0.000001;
@@ -105,71 +150,65 @@ export class DragForceCalculator {
     const radialEscapeForceKg = dragEngaged
       ? tautRadialEscapeForceKg
       : fishWonRadialForceKg;
-    const resolvedOutwardSpeed = this.speedFromForceKg({
-      forceKg: radialEscapeForceKg,
-      waterMotionResistance,
-      waterSpeedMultiplier,
-      fishBaseSpeed,
-      fishStateSpeedMultiplier,
-      pixelsPerMeter,
-    });
-    const tautResolvedOutwardSpeed = this.speedFromForceKg({
-      forceKg: tautRadialEscapeForceKg,
-      waterMotionResistance,
-      waterSpeedMultiplier,
-      fishBaseSpeed,
-      fishStateSpeedMultiplier,
-      pixelsPerMeter,
-    });
+
+    const resistance = Math.max(
+      0.000001,
+      nonNegativeFiniteOr(waterMotionResistance, 1000),
+    );
+    const speedFactor =
+      nonNegativeFiniteOr(waterSpeedMultiplier, 64) *
+      nonNegativeFiniteOr(fishBaseSpeed, 1) *
+      nonNegativeFiniteOr(fishStateSpeedMultiplier, 1) *
+      Math.max(1, nonNegativeFiniteOr(pixelsPerMeter, 50));
+    const resolvedOutwardSpeed =
+      Math.sqrt(nonNegativeFiniteOr(radialEscapeForceKg) / resistance) * speedFactor;
+    const tautResolvedOutwardSpeed =
+      Math.sqrt(nonNegativeFiniteOr(tautRadialEscapeForceKg) / resistance) * speedFactor;
+
     const tautRadialSpeed =
       radialSpeed > 0 ? tautResolvedOutwardSpeed : radialSpeed;
-    const tautFinalX =
-      tangentVelocityX + direction.x * tautRadialSpeed;
-    const tautFinalY =
-      tangentVelocityY + direction.y * tautRadialSpeed;
+    const tautFinalX = tangentVelocityX + dirX * tautRadialSpeed;
+    const tautFinalY = tangentVelocityY + dirY * tautRadialSpeed;
     const finalX = dragEngaged ? tautFinalX : targetX;
     const finalY = dragEngaged ? tautFinalY : targetY;
-    const finalRadialSpeed =
-      finalX * direction.x + finalY * direction.y;
+    const finalRadialSpeed = finalX * dirX + finalY * dirY;
 
-    return Object.freeze({
-      fishWonForceKg,
-      fishWonRadialForceKg,
-      radialEscapeForceKg,
-      radialSpeedPxPerSec: radialSpeed,
-      outwardRadialSpeedPxPerSec: outwardRadialSpeed,
-      finalRadialSpeedPxPerSec: finalRadialSpeed,
-      tangentSpeedPxPerSec: tangentSpeed,
-      outwardRatio,
-      radialAwayRatio: outwardRatio,
-      awayDirX: direction.x,
-      awayDirY: direction.y,
-      dragRatio: resolvedDragRatio,
-      dragLimitKg: resolvedDragLimitKg,
-      dragBlockedForceKg,
-      targetXSpeedPxPerSec: targetX,
-      targetYSpeedPxPerSec: targetY,
-      finalXSpeedPxPerSec: finalX,
-      finalYSpeedPxPerSec: finalY,
-      tautFinalXSpeedPxPerSec: tautFinalX,
-      tautFinalYSpeedPxPerSec: tautFinalY,
-      lineHasReserve: !!lineHasReserve,
-      lineTaut: !!lineTaut,
-      dragEngaged,
-      dragLocked: !!dragLocked,
-      dragSupported: !!dragSupported,
-      dragCanBeExceeded,
-      shouldSlipDrag,
-      hasAwayYMovement: outwardRadialSpeed > 0.000001,
-
-      // Temporary aliases for existing tension/debug consumers.
-      fishWonYForceKg: fishWonRadialForceKg,
-      yAwayRatio: outwardRatio,
-      excessYForceKg: radialEscapeForceKg,
-      yEscapeForceKg: radialEscapeForceKg,
-      dragSlowedYSpeedPxPerSec: 0,
-      excessYSpeedPxPerSec: resolvedOutwardSpeed,
-    });
+    const res = out || this.#result;
+    res.fishWonForceKg = fishWonForceKg;
+    res.fishWonRadialForceKg = fishWonRadialForceKg;
+    res.radialEscapeForceKg = radialEscapeForceKg;
+    res.radialSpeedPxPerSec = radialSpeed;
+    res.outwardRadialSpeedPxPerSec = outwardRadialSpeed;
+    res.finalRadialSpeedPxPerSec = finalRadialSpeed;
+    res.tangentSpeedPxPerSec = tangentSpeed;
+    res.outwardRatio = outwardRatio;
+    res.radialAwayRatio = outwardRatio;
+    res.awayDirX = dirX;
+    res.awayDirY = dirY;
+    res.dragRatio = resolvedDragRatio;
+    res.dragLimitKg = resolvedDragLimitKg;
+    res.dragBlockedForceKg = dragBlockedForceKg;
+    res.targetXSpeedPxPerSec = targetX;
+    res.targetYSpeedPxPerSec = targetY;
+    res.finalXSpeedPxPerSec = finalX;
+    res.finalYSpeedPxPerSec = finalY;
+    res.tautFinalXSpeedPxPerSec = tautFinalX;
+    res.tautFinalYSpeedPxPerSec = tautFinalY;
+    res.lineHasReserve = !!lineHasReserve;
+    res.lineTaut = !!lineTaut;
+    res.dragEngaged = dragEngaged;
+    res.dragLocked = !!dragLocked;
+    res.dragSupported = !!dragSupported;
+    res.dragCanBeExceeded = dragCanBeExceeded;
+    res.shouldSlipDrag = shouldSlipDrag;
+    res.hasAwayYMovement = outwardRadialSpeed > 0.000001;
+    res.fishWonYForceKg = fishWonRadialForceKg;
+    res.yAwayRatio = outwardRatio;
+    res.excessYForceKg = radialEscapeForceKg;
+    res.yEscapeForceKg = radialEscapeForceKg;
+    res.dragSlowedYSpeedPxPerSec = 0;
+    res.excessYSpeedPxPerSec = resolvedOutwardSpeed;
+    return res;
   }
 
   speedFromForceKg({
@@ -191,21 +230,5 @@ export class DragForceCalculator {
       nonNegativeFiniteOr(fishStateSpeedMultiplier, 1) *
       Math.max(1, nonNegativeFiniteOr(pixelsPerMeter, 50))
     );
-  }
-
-  #resolveAwayDirection({ awayDir, targetY, yAwayRatio }) {
-    const x = Number(awayDir?.x) || 0;
-    const y = Number(awayDir?.y) || 0;
-    const length = Math.hypot(x, y);
-    if (length > 0.000001) {
-      return { x: x / length, y: y / length };
-    }
-
-    // Compatibility for old callers that supplied only Y escape data.
-    const legacyAway = clampUnit(yAwayRatio);
-    if (legacyAway > 0) {
-      return { x: 0, y: Math.sign(targetY) || -1 };
-    }
-    return { x: 0, y: -(Math.sign(targetY) || 1) };
   }
 }

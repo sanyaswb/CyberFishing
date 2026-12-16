@@ -73,6 +73,9 @@ export class RodPullSystem {
     chargePerSecond: 0,
     baseChargePerSecond: 0,
   };
+  #emptyObject = Object.freeze({});
+  #maxDistanceIn = { rodLengthMeters: 0, lineLengthMeters: 0, hasReel: true };
+  #nextStateIn = {};
 
   constructor(config = {}) {
     this.#calculator = new RodPullCalculator(config || {});
@@ -103,11 +106,12 @@ export class RodPullSystem {
     if (inputState?.pullStartedThisFrame) {
       this.#state.reset();
     }
-    const configuredCapacity = this.#calculator.calculateMaxDistance({
-      rodLengthMeters: this.#rodLengthMeters(rod),
-      lineLengthMeters,
-      hasReel,
-    });
+    const rodLengthMeters = this.#rodLengthMeters(rod);
+    const mdIn = this.#maxDistanceIn;
+    mdIn.rodLengthMeters = rodLengthMeters;
+    mdIn.lineLengthMeters = lineLengthMeters;
+    mdIn.hasReel = hasReel;
+    const configuredCapacity = this.#calculator.calculateMaxDistance(mdIn);
     const previousStrokeSnapshot = this.#strokeState.getSnapshot();
     this.#strokeState.setCapacity(configuredCapacity);
     let strokeResetReason = "none";
@@ -129,27 +133,27 @@ export class RodPullSystem {
       strokeDistanceLostMeters = this.#strokeState.loseWonDistance(distanceLostBeforePull);
     }
 
-    this.#result = this.#calculator.calculateNextState({
-      dtSec,
-      input: inputState,
-      previousState: this.#state,
-      rodLengthMeters: this.#rodLengthMeters(rod),
-      lineLengthMeters,
-      hasReel,
-      maxTackleLoadKg,
-      rodLimitKg: this.#rodLimitKg(rod, rodLimitKg),
-      playerForceBudget,
-      fishTensionKg: this.#fishTensionKg(fishTensionKg, fishForceKg),
-      holdTensionRatio: this.#holdTensionRatio(rod),
-      dragLimitKg,
-      dragLocked,
-      hardLineLimit,
-      lineHasReserve,
-      fishDistanceMeters,
-      playerPressureGain,
-      playerTensionBuildRate,
-      playerPressureFatigue,
-    });
+    const nsIn = this.#nextStateIn;
+    nsIn.dtSec = dtSec;
+    nsIn.input = inputState;
+    nsIn.previousState = this.#state;
+    nsIn.rodLengthMeters = rodLengthMeters;
+    nsIn.lineLengthMeters = lineLengthMeters;
+    nsIn.hasReel = hasReel;
+    nsIn.maxTackleLoadKg = maxTackleLoadKg;
+    nsIn.rodLimitKg = this.#rodLimitKg(rod, rodLimitKg);
+    nsIn.playerForceBudget = playerForceBudget;
+    nsIn.fishTensionKg = this.#fishTensionKg(fishTensionKg, fishForceKg);
+    nsIn.holdTensionRatio = this.#holdTensionRatio(rod);
+    nsIn.dragLimitKg = dragLimitKg;
+    nsIn.dragLocked = dragLocked;
+    nsIn.hardLineLimit = hardLineLimit;
+    nsIn.lineHasReserve = lineHasReserve;
+    nsIn.fishDistanceMeters = fishDistanceMeters;
+    nsIn.playerPressureGain = playerPressureGain;
+    nsIn.playerTensionBuildRate = playerTensionBuildRate;
+    nsIn.playerPressureFatigue = playerPressureFatigue;
+    this.#calculator.calculateNextState(nsIn, this.#result);
 
     this.#applyPlayerForceBudgetDiagnostics(playerForceBudget);
 
@@ -167,7 +171,7 @@ export class RodPullSystem {
   }
 
   #applyPlayerForceBudgetDiagnostics(playerForceBudget) {
-    const budget = playerForceBudget || {};
+    const budget = playerForceBudget || this.#emptyObject;
     this.#result.playerForceBudgetEnabled = budget.enabled === true;
     this.#result.playerForceTotalBudgetKg = Math.max(
       0,

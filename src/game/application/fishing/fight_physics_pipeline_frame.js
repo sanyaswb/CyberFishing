@@ -1,32 +1,57 @@
 export class FightPhysicsPipelineFrame {
   #steps;
   #nextIndex = 0;
-  #completed = [];
+  #completed;
   #now;
+  #recordTimings = false;
+  #stepStartedAt = 0;
 
   constructor(steps, now = null) {
     this.#steps = Array.isArray(steps) ? steps.slice() : [];
     this.#now = now;
+    this.#completed = this.#steps.map((step) => ({ step, durationMs: 0 }));
+  }
+
+  reset(recordTimings = false) {
+    this.#nextIndex = 0;
+    this.#recordTimings = !!recordTimings;
+    this.#stepStartedAt = 0;
+    return this;
+  }
+
+  beginStep(stepName) {
+    if (this.#steps[this.#nextIndex] !== stepName) {
+      this.#assertKnownStep(stepName);
+      this.#assertOrder(stepName);
+    }
+    if (this.#recordTimings) {
+      this.#stepStartedAt = this.#now ? this.#now() : Date.now();
+    }
+  }
+
+  endStep() {
+    const idx = this.#nextIndex;
+    if (this.#recordTimings) {
+      const finishedAt = this.#now ? this.#now() : Date.now();
+      this.#completed[idx].durationMs = Math.max(0, finishedAt - this.#stepStartedAt);
+    }
+    this.#nextIndex = idx + 1;
   }
 
   run(stepName, operation) {
-    this.#assertKnownStep(stepName);
-    this.#assertOrder(stepName);
-    const startedAt =
-      this.#now ? this.#now() : Date.now();
+    this.beginStep(stepName);
     const result = typeof operation === "function" ? operation() : undefined;
-    const finishedAt =
-      this.#now ? this.#now() : Date.now();
-    this.#completed.push({
-      step: stepName,
-      durationMs: Math.max(0, finishedAt - startedAt),
-    });
-    this.#nextIndex += 1;
+    this.endStep();
     return result;
   }
 
   toDebugData() {
-    return this.#completed.map((entry) => ({ ...entry }));
+    const out = new Array(this.#nextIndex);
+    for (let i = 0; i < this.#nextIndex; i += 1) {
+      const entry = this.#completed[i];
+      out[i] = { step: entry.step, durationMs: entry.durationMs };
+    }
+    return out;
   }
 
   #assertKnownStep(stepName) {

@@ -47,12 +47,75 @@ export class FightPhysicsOrchestrator {
   #controlFrame = { pullHeld: false, slackLine: false };
   #playerMaxPowerY = 0;
   #diagnosticsSnapshotBuilder;
+  // Spec 192: producer-owned step records and stage-call scratch objects, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #composeOptions = { keys: null, rodControlInput: null };
+  #fallbackPullInput = { pullHeld: false, pullStartedThisFrame: false, pullReleasedThisFrame: false };
+  #targetAnchor = { x: 0, y: 0, mode: "current_base" };
+  #dragContext = {
+    clampedDrag: 0,
+    maxTackleLoadKg: 0,
+    rodLimitKg: 0,
+    effectiveDragLimitKg: 0,
+    dragLocked: false,
+    dragOpen: false,
+    hasReel: false,
+    dragSupported: false,
+  };
+  #dragLockInput = { dragSupported: false, dragRatio: 0, dragLimitKg: 0, weakestTackleLimitKg: 0 };
+  #fishMotionInput = {};
+  #rodControlIntentInput = {};
+  #playerForceBudgetInput = {};
+  #pressureGainInput = {};
+  #tensionBuildRateInput = {};
+  #fatigueAppInput = {};
+  #rodPullInput = {};
+  #rodControlInput = {};
+  #tensionPreviewInput = {};
+  #strokeDistanceInput = {};
+  #recoveryLoadInput = {};
+  #holdReelRecoverInput = {};
+  #autoRecoveryInput = {};
+  #lineCreditInput = {};
+  #virtualRecoverInput = { dtSec: 0, tensionKg: 0 };
+  #recoverFrame = {
+    holdReelRecover: null,
+    autoRecovery: null,
+    virtualRecoveredMeters: 0,
+    recoveredMeters: 0,
+    autoRecoveredMeters: 0,
+    holdRecoveredMeters: 0,
+  };
+  #reelFatigueSessionInput = { recoverFrame: null };
+  #fatigueSourceInput = {};
+  #fatigueUpdateInput = {};
+  #slowdownInput = {};
+  #recoverStrokeInput = { recoveredMeters: 0 };
+  #lineLimitInput = {};
+  #poleSectorInput = {};
+  #finalTensionInput = {};
+  #landingFrameInput = {};
+  #staminaInput = {};
+  #snapshotInput = {};
+  #stepForces = { pX: 0, pY: 0, fX: 0, fY: 0 };
+  #stepFightFrame = { landing: null, stamina: null, control: null };
+  #stepResult = {
+    consumedSwipe: false,
+    forces: null,
+    pMax: 0,
+    fMag: 0,
+    forceData: null,
+    fightFrame: null,
+  };
 
   // stepClock: high-resolution clock for the pipeline's diagnostic step durations (injected by bootstrap).
   // logger: the platform diagnostics logger (stamina budget invariant warnings); without it they are skipped.
   // diagnosticsSnapshotBuilder: the DEV snapshot builder (Development composition and checks); production composes
   // none and keeps only the fight frame.
   constructor(config, { stepClock = null, logger = null, diagnosticsSnapshotBuilder = null } = {}) {
+    this.#stepResult.forces = this.#stepForces;
+    this.#stepResult.fightFrame = this.#stepFightFrame;
+    this.#stepFightFrame.control = this.#controlFrame;
     this.#logger = logger;
     this.#diagnosticsSnapshotBuilder = diagnosticsSnapshotBuilder;
     this.#pipeline = new FightPhysicsPipeline({ now: stepClock });
@@ -110,31 +173,33 @@ export class FightPhysicsOrchestrator {
     stressSystem,
     fishCondition,
   }) {
-    const pipelineFrame = this.#pipeline.startFrame();
-    const physics = pipelineFrame.run(
-      "read_runtime_config",
-      () => this.#getRuntimePhysicsConfig(),
+    const trackPipeline = this.#diagnosticsSnapshotBuilder !== null;
+    const pipelineFrame = this.#pipeline.startFrame(trackPipeline);
+
+    pipelineFrame.beginStep("read_runtime_config");
+    const physics = this.#getRuntimePhysicsConfig();
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_rod_control_target_anchor");
+    const rodControlTargetAnchor = this.#resolveRodControlTargetAnchor(
+      rodTipPosition,
+      rodControlCastAnchor,
+      physics,
     );
-    const rodControlTargetAnchor = pipelineFrame.run(
-      "resolve_rod_control_target_anchor",
-      () => this.#resolveRodControlTargetAnchor({
-        currentBaseRodTipPosition: rodTipPosition,
-        castBaseRodTipPosition: rodControlCastAnchor,
-        physics,
-      }),
-    );
-    const dtSec = pipelineFrame.run(
-      "resolve_delta_time",
-      () => this.#getDtSec(dtMs, physics),
-    );
-    const fightInput = pipelineFrame.run(
-      "compose_fight_input_actions",
-      () => this.#composeFightInput(input),
-    );
-    const pullInput = pipelineFrame.run(
-      "read_input",
-      () => this.#updateInput({ input: fightInput, pullInputMapper, dragSystem, dtSec }),
-    );
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_delta_time");
+    const dtSec = this.#getDtSec(dtMs, physics);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("compose_fight_input_actions");
+    const fightInput = this.#composeFightInput(input);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("read_input");
+    const pullInput = this.#updateInput(fightInput, pullInputMapper, dragSystem, dtSec);
+    pipelineFrame.endStep();
+
     const hasReel = !!reel.hasReel();
     const dragSupported = hasReel && reel.hasDrag() !== false;
     const isPullMode = !!pullInput.pullHeld;
@@ -147,391 +212,406 @@ export class FightPhysicsOrchestrator {
     // Spec 190 D6: while the fish is lifted (landing mode of the previous step) its states, motion and the water
     // drift stand still — the fish motion stage runs with no time passing.
     const fishFrozen = this.#landingTension.isLandingActive();
-    const motion = pipelineFrame.run("update_fish_motion", () => this.#fishMotion.updateFishMotion({
-      dtMs: fishFrozen ? 0 : dtMs,
-      dtSec: fishFrozen ? 0 : dtSec,
-      floatEntity,
-      bounds,
-      input: fightInput,
-      env,
-      checkWater,
-      rodTipPosition,
-      rod,
-      reel,
-      fishForceSystem,
-      lineSystem,
-      dragSystem,
-      rodPullSystem,
-      fishCondition,
-      playerMaxLoadKg: maxTackleLoadKg,
-      lineRecoveryFishSlowdown: this.#lineRecoveryFishSlowdownState,
-    }));
+
+    pipelineFrame.beginStep("update_fish_motion");
+    const fishMotionIn = this.#fishMotionInput;
+    fishMotionIn.dtMs = fishFrozen ? 0 : dtMs;
+    fishMotionIn.dtSec = fishFrozen ? 0 : dtSec;
+    fishMotionIn.floatEntity = floatEntity;
+    fishMotionIn.bounds = bounds;
+    fishMotionIn.input = fightInput;
+    fishMotionIn.env = env;
+    fishMotionIn.checkWater = checkWater;
+    fishMotionIn.rodTipPosition = rodTipPosition;
+    fishMotionIn.rod = rod;
+    fishMotionIn.reel = reel;
+    fishMotionIn.fishForceSystem = fishForceSystem;
+    fishMotionIn.lineSystem = lineSystem;
+    fishMotionIn.dragSystem = dragSystem;
+    fishMotionIn.rodPullSystem = rodPullSystem;
+    fishMotionIn.fishCondition = fishCondition;
+    fishMotionIn.playerMaxLoadKg = maxTackleLoadKg;
+    fishMotionIn.lineRecoveryFishSlowdown = this.#lineRecoveryFishSlowdownState;
+    const motion = this.#fishMotion.updateFishMotion(fishMotionIn);
+    pipelineFrame.endStep();
+
     const forceData = motion.forceData;
-    const playerForceFrame = pipelineFrame.run(
-      "resolve_player_force_budget",
-      () => {
-        const rodControlIntent = this.#resolveRodControlIntent({
-          fightInput,
-          floatEntity,
-          rodTipPosition,
-          rodControlTargetAnchor,
-          actualRodTipPosition,
-          rodControlSystem,
-        });
-        return {
-          rodControlIntent,
-          budget: this.#playerPressure.resolvePlayerForceBudget({
-            fightInput,
-            forceData,
-            rodLimitKg: maxTackleLoadKg,
-            physics,
-            rodControlIntent,
-          }),
-        };
-      },
+
+    pipelineFrame.beginStep("resolve_player_force_budget");
+    const rodControlIntent = this.#resolveRodControlIntent(
+      fightInput,
+      floatEntity,
+      rodTipPosition,
+      rodControlTargetAnchor,
+      actualRodTipPosition,
+      rodControlSystem,
     );
-    const playerForceBudget = playerForceFrame.budget;
-    const playerPressureGainFrame = pipelineFrame.run(
-      "resolve_player_pressure_gain",
-      () => this.#playerPressure.resolvePlayerPressureGain({
-        playerForceBudget,
-        physics,
-      }),
-    );
-    const playerTensionBuildRateFrame = pipelineFrame.run(
-      "resolve_player_tension_build_rate",
-      () => this.#playerPressure.resolvePlayerTensionBuildRate({
-        playerForceBudget,
-        physics,
-      }),
-    );
-    const playerPressureFatigueApplication = pipelineFrame.run(
-      "resolve_player_pressure_fatigue_application",
-      () => this.#playerPressure.buildPlayerPressureFatigueApplicationFrame({ physics }),
-    );
-    const dragContext = pipelineFrame.run("resolve_drag_context", () =>
-      this.#resolveDragContext({
+    const budgetIn = this.#playerForceBudgetInput;
+    budgetIn.fightInput = fightInput;
+    budgetIn.forceData = forceData;
+    budgetIn.rodLimitKg = maxTackleLoadKg;
+    budgetIn.physics = physics;
+    budgetIn.rodControlIntent = rodControlIntent;
+    const playerForceBudget = this.#playerPressure.resolvePlayerForceBudget(budgetIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_player_pressure_gain");
+    const gainIn = this.#pressureGainInput;
+    gainIn.playerForceBudget = playerForceBudget;
+    gainIn.physics = physics;
+    const playerPressureGainFrame = this.#playerPressure.resolvePlayerPressureGain(gainIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_player_tension_build_rate");
+    const buildRateIn = this.#tensionBuildRateInput;
+    buildRateIn.playerForceBudget = playerForceBudget;
+    buildRateIn.physics = physics;
+    const playerTensionBuildRateFrame = this.#playerPressure.resolvePlayerTensionBuildRate(buildRateIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_player_pressure_fatigue_application");
+    const fatigueAppIn = this.#fatigueAppInput;
+    fatigueAppIn.physics = physics;
+    const playerPressureFatigueApplication =
+      this.#playerPressure.buildPlayerPressureFatigueApplicationFrame(fatigueAppIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_drag_context");
+    const dragContext = this.#resolveDragContext(
       hasReel,
       dragSupported,
       dragSystem,
       forceData,
       maxTackleLoadKg,
       rodLimitKg,
-      playerForceBudget,
-    }),
     );
+    pipelineFrame.endStep();
 
-    const rodPullFrame = pipelineFrame.run(
-      "resolve_rod_pull_and_retrieve",
-      () => this.#rodMovement.updateRodPull({
-      dtSec,
-      pullInput,
-      floatEntity,
-      rodTipPosition,
-      rod,
-      lineSystem,
-      rodPullSystem,
-      fishRetrieveSystem: this.#fishRetrieveSystem,
-      forceData,
-      lineStateBeforeFishMotion: motion.lineStateBeforeFishMotion,
-      fishCondition,
-      dragContext,
-      physics,
-      bounds,
-      checkWater,
-      holdReelRecover: this.#lineRecovery.holdReelRecoverState,
-      isRecoverMode,
-      reel,
-      rodLimitKg,
-      playerForceBudget,
-      playerPressureGain: playerPressureGainFrame,
-      playerTensionBuildRate: playerTensionBuildRateFrame,
-      playerPressureFatigue: playerPressureFatigueApplication,
-    }),
-    );
-    const rodControlFrame = pipelineFrame.run(
-      "resolve_rod_control_x",
-      () => this.#rodMovement.updateRodControl({
-      dtSec,
-      input: fightInput,
-      floatEntity,
-      rodTipPosition,
-      rodControlTargetAnchor,
-      actualRodTipPosition,
-      lineSystem,
-      rodControlSystem,
-      forceData,
-      dragContext,
-      stressSystem,
-      bounds,
-      checkWater,
-      maxTackleLoadKg,
-      rodLimitKg,
-      lineState: rodPullFrame.lineStateAfterPull,
-      fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-      playerForceBudget,
-      rodControlIntent: playerForceFrame.rodControlIntent,
-      playerPressureGain: playerPressureGainFrame,
-      playerTensionBuildRate: playerTensionBuildRateFrame,
-      playerPressureFatigue: playerPressureFatigueApplication,
-    }),
-    );
+    pipelineFrame.beginStep("resolve_rod_pull_and_retrieve");
+    const rodPullIn = this.#rodPullInput;
+    rodPullIn.dtSec = dtSec;
+    rodPullIn.pullInput = pullInput;
+    rodPullIn.floatEntity = floatEntity;
+    rodPullIn.rodTipPosition = rodTipPosition;
+    rodPullIn.rod = rod;
+    rodPullIn.lineSystem = lineSystem;
+    rodPullIn.rodPullSystem = rodPullSystem;
+    rodPullIn.fishRetrieveSystem = this.#fishRetrieveSystem;
+    rodPullIn.forceData = forceData;
+    rodPullIn.lineStateBeforeFishMotion = motion.lineStateBeforeFishMotion;
+    rodPullIn.fishCondition = fishCondition;
+    rodPullIn.dragContext = dragContext;
+    rodPullIn.physics = physics;
+    rodPullIn.bounds = bounds;
+    rodPullIn.checkWater = checkWater;
+    rodPullIn.holdReelRecover = this.#lineRecovery.holdReelRecoverState;
+    rodPullIn.isRecoverMode = isRecoverMode;
+    rodPullIn.reel = reel;
+    rodPullIn.rodLimitKg = rodLimitKg;
+    rodPullIn.playerForceBudget = playerForceBudget;
+    rodPullIn.playerPressureGain = playerPressureGainFrame;
+    rodPullIn.playerTensionBuildRate = playerTensionBuildRateFrame;
+    rodPullIn.playerPressureFatigue = playerPressureFatigueApplication;
+    const rodPullFrame = this.#rodMovement.updateRodPull(rodPullIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_rod_control_x");
+    const rodControlIn = this.#rodControlInput;
+    rodControlIn.dtSec = dtSec;
+    rodControlIn.input = fightInput;
+    rodControlIn.floatEntity = floatEntity;
+    rodControlIn.rodTipPosition = rodTipPosition;
+    rodControlIn.rodControlTargetAnchor = rodControlTargetAnchor;
+    rodControlIn.actualRodTipPosition = actualRodTipPosition;
+    rodControlIn.lineSystem = lineSystem;
+    rodControlIn.rodControlSystem = rodControlSystem;
+    rodControlIn.forceData = forceData;
+    rodControlIn.dragContext = dragContext;
+    rodControlIn.stressSystem = stressSystem;
+    rodControlIn.bounds = bounds;
+    rodControlIn.checkWater = checkWater;
+    rodControlIn.maxTackleLoadKg = maxTackleLoadKg;
+    rodControlIn.rodLimitKg = rodLimitKg;
+    rodControlIn.lineState = rodPullFrame.lineStateAfterPull;
+    rodControlIn.fishRetrieveResult = rodPullFrame.fishRetrieveResult;
+    rodControlIn.playerForceBudget = playerForceBudget;
+    rodControlIn.rodControlIntent = rodControlIntent;
+    rodControlIn.playerPressureGain = playerPressureGainFrame;
+    rodControlIn.playerTensionBuildRate = playerTensionBuildRateFrame;
+    rodControlIn.playerPressureFatigue = playerPressureFatigueApplication;
+    const rodControlFrame = this.#rodMovement.updateRodControl(rodControlIn);
+    pipelineFrame.endStep();
+
     const lineStateAfterControl =
       rodControlFrame.lineStateAfterControl || rodPullFrame.lineStateAfterPull;
-    const tensionPreview = pipelineFrame.run(
-      "preview_tension",
-      () => this.#landingTension.calculateTension({
-      dtSec,
-      rodMotion,
-      tensionSystem,
-      stressSystem,
-      forceData,
-      rodPullResult: rodPullFrame.rodPullResult,
-      fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-      rodControlResult: rodControlFrame.rodControlResult,
-      dragContext,
-      lineState: lineStateAfterControl,
-      hardLineLimit: rodPullFrame.hardLineLimitBeforeRelease,
-    }),
-    );
-    const strokeDistanceFrame = pipelineFrame.run(
-      "update_rod_stroke_distance",
-      () => this.#rodMovement.recordRodStrokeDistance({
-        rodPullSystem,
-        previousLineState: rodPullFrame.lineStateBeforePull,
-        currentLineState: rodPullFrame.lineStateAfterPull,
-      }),
-    );
+
+    pipelineFrame.beginStep("preview_tension");
+    const previewIn = this.#tensionPreviewInput;
+    previewIn.dtSec = dtSec;
+    previewIn.rodMotion = rodMotion;
+    previewIn.tensionSystem = tensionSystem;
+    previewIn.stressSystem = stressSystem;
+    previewIn.forceData = forceData;
+    previewIn.rodPullResult = rodPullFrame.rodPullResult;
+    previewIn.fishRetrieveResult = rodPullFrame.fishRetrieveResult;
+    previewIn.rodControlResult = rodControlFrame.rodControlResult;
+    previewIn.dragContext = dragContext;
+    previewIn.lineState = lineStateAfterControl;
+    previewIn.hardLineLimit = rodPullFrame.hardLineLimitBeforeRelease;
+    const tensionPreview = this.#landingTension.calculateTension(previewIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("update_rod_stroke_distance");
+    const strokeIn = this.#strokeDistanceInput;
+    strokeIn.rodPullSystem = rodPullSystem;
+    strokeIn.previousLineState = rodPullFrame.lineStateBeforePull;
+    strokeIn.currentLineState = rodPullFrame.lineStateAfterPull;
+    const strokeDistanceFrame = this.#rodMovement.recordRodStrokeDistance(strokeIn);
+    pipelineFrame.endStep();
+
     const postStrokeRodPullResult = rodPullSystem.getState() ||
       rodPullFrame.rodPullResult;
-    const recoverFrame = pipelineFrame.run("recover_line", () => {
-      const recoveryLoad = this.#lineRecovery.resolveReelRecoveryLoad({
-        tensionResult: tensionPreview,
-        dragContext,
-      });
-      const holdReelRecover = this.#lineRecovery.updateHoldReelRecovery({
-      dtMs,
-      isPullMode,
-      hasReel,
-      reel,
-      rodPullResult: postStrokeRodPullResult,
-      tensionPreview,
-      dragContext,
-      physics,
-      lineState: lineStateAfterControl,
-    });
-      const autoRecovery = this.#lineRecovery.recoverRodStrokeCredit({
-      dtSec,
-      reelSystem,
-      lineSystem,
-      reel,
-      tensionKg: recoveryLoad.tensionKg,
-      blockedReason: recoveryLoad.blockedReason,
-      playerHoldActive: isPullMode,
-      strokeWonMeters: postStrokeRodPullResult.rodStrokeWonMeters,
-      slackMeters: tensionPreview.slackMeters,
-      fishDistanceMeters: lineStateAfterControl.distanceMeters,
-    });
-      const holdRecoveredMeters = holdReelRecover.recoveringLine
-        ? this.#lineRecovery.recoverLineCredit({
-            dtSec,
-            reelSystem,
-            lineSystem,
-            reel,
-            tensionKg: recoveryLoad.tensionKg,
-            isRecoverMode: true,
-            loadLimitKg: holdReelRecover.reelMaxLoadKg,
-            maxRecoverMeters: holdReelRecover.maxMoveMeters,
-          })
-        : 0;
-      const virtualRecoveredMeters = lineSystem.recoverVirtualLine({ dtSec, tensionKg: recoveryLoad.tensionKg });
-      return {
-        holdReelRecover,
-        autoRecovery,
-        virtualRecoveredMeters,
-        recoveredMeters: autoRecovery.recoveredMeters + holdRecoveredMeters,
-        autoRecoveredMeters: autoRecovery.recoveredMeters,
-        holdRecoveredMeters,
-      };
-    });
-    const playerReelFatigueSessionFrame = pipelineFrame.run(
-      "update_player_reel_fatigue_session",
-      () => this.#playerPressure.updatePlayerReelFatigueSession({
-        recoverFrame,
-      }),
-    );
-    const playerPressureFatigueSourceFrame = pipelineFrame.run(
-      "resolve_player_pressure_fatigue_source",
-      () => this.#playerPressure.resolvePlayerPressureFatigueSource({
-        physics,
-        recoverFrame,
-        playerReelFatigueSession: playerReelFatigueSessionFrame,
-        rodPullResult: postStrokeRodPullResult,
-        rodControlResult: rodControlFrame.rodControlResult,
-      }),
-    );
-    const playerPressureFatigueFrame = pipelineFrame.run(
-      "update_player_pressure_fatigue",
-      () => this.#playerPressure.updatePlayerPressureFatigueFrame({
-        dtSec,
-        physics,
-        appliedFrame: playerPressureFatigueApplication,
-        sourceFrame: playerPressureFatigueSourceFrame,
-        rodPullResult: postStrokeRodPullResult,
-        rodControlResult: rodControlFrame.rodControlResult,
-      }),
-    );
-    this.#recoveryFishSlowdownPolicy.update({
-      target: this.#lineRecoveryFishSlowdownState,
-      autoRecoveredMeters: recoverFrame.autoRecoveredMeters,
-      holdRecoveredMeters: recoverFrame.holdRecoveredMeters,
-      config:
-        this.#physicsConfig.getReelRecoveryConfig() ||
-        this.#getRuntimePhysicsConfig()?.fight?.reelRecovery ||
-        {},
-    });
-    const holdReelRecover = recoverFrame.holdReelRecover;
+
+    pipelineFrame.beginStep("recover_line");
+    const recLoadIn = this.#recoveryLoadInput;
+    recLoadIn.tensionResult = tensionPreview;
+    recLoadIn.dragContext = dragContext;
+    const recoveryLoad = this.#lineRecovery.resolveReelRecoveryLoad(recLoadIn);
+
+    const holdRecIn = this.#holdReelRecoverInput;
+    holdRecIn.dtMs = dtMs;
+    holdRecIn.isPullMode = isPullMode;
+    holdRecIn.hasReel = hasReel;
+    holdRecIn.reel = reel;
+    holdRecIn.rodPullResult = postStrokeRodPullResult;
+    holdRecIn.tensionPreview = tensionPreview;
+    holdRecIn.dragContext = dragContext;
+    holdRecIn.physics = physics;
+    holdRecIn.lineState = lineStateAfterControl;
+    const holdReelRecover = this.#lineRecovery.updateHoldReelRecovery(holdRecIn);
+
+    const autoRecIn = this.#autoRecoveryInput;
+    autoRecIn.dtSec = dtSec;
+    autoRecIn.reelSystem = reelSystem;
+    autoRecIn.lineSystem = lineSystem;
+    autoRecIn.reel = reel;
+    autoRecIn.tensionKg = recoveryLoad.tensionKg;
+    autoRecIn.blockedReason = recoveryLoad.blockedReason;
+    autoRecIn.playerHoldActive = isPullMode;
+    autoRecIn.strokeWonMeters = postStrokeRodPullResult.rodStrokeWonMeters;
+    autoRecIn.slackMeters = tensionPreview.slackMeters;
+    autoRecIn.fishDistanceMeters = lineStateAfterControl.distanceMeters;
+    const autoRecovery = this.#lineRecovery.recoverRodStrokeCredit(autoRecIn);
+
+    let holdRecoveredMeters = 0;
+    if (holdReelRecover.recoveringLine) {
+      const creditIn = this.#lineCreditInput;
+      creditIn.dtSec = dtSec;
+      creditIn.reelSystem = reelSystem;
+      creditIn.lineSystem = lineSystem;
+      creditIn.reel = reel;
+      creditIn.tensionKg = recoveryLoad.tensionKg;
+      creditIn.isRecoverMode = true;
+      creditIn.loadLimitKg = holdReelRecover.reelMaxLoadKg;
+      creditIn.maxRecoverMeters = holdReelRecover.maxMoveMeters;
+      holdRecoveredMeters = this.#lineRecovery.recoverLineCredit(creditIn);
+    }
+    const virtualIn = this.#virtualRecoverInput;
+    virtualIn.dtSec = dtSec;
+    virtualIn.tensionKg = recoveryLoad.tensionKg;
+    const virtualRecoveredMeters = lineSystem.recoverVirtualLine(virtualIn);
+
+    const recoverFrame = this.#recoverFrame;
+    recoverFrame.holdReelRecover = holdReelRecover;
+    recoverFrame.autoRecovery = autoRecovery;
+    recoverFrame.virtualRecoveredMeters = virtualRecoveredMeters;
+    recoverFrame.recoveredMeters = autoRecovery.recoveredMeters + holdRecoveredMeters;
+    recoverFrame.autoRecoveredMeters = autoRecovery.recoveredMeters;
+    recoverFrame.holdRecoveredMeters = holdRecoveredMeters;
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("update_player_reel_fatigue_session");
+    this.#reelFatigueSessionInput.recoverFrame = recoverFrame;
+    const playerReelFatigueSessionFrame =
+      this.#playerPressure.updatePlayerReelFatigueSession(this.#reelFatigueSessionInput);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_player_pressure_fatigue_source");
+    const fSourceIn = this.#fatigueSourceInput;
+    fSourceIn.physics = physics;
+    fSourceIn.recoverFrame = recoverFrame;
+    fSourceIn.playerReelFatigueSession = playerReelFatigueSessionFrame;
+    fSourceIn.rodPullResult = postStrokeRodPullResult;
+    fSourceIn.rodControlResult = rodControlFrame.rodControlResult;
+    const playerPressureFatigueSourceFrame =
+      this.#playerPressure.resolvePlayerPressureFatigueSource(fSourceIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("update_player_pressure_fatigue");
+    const fUpdateIn = this.#fatigueUpdateInput;
+    fUpdateIn.dtSec = dtSec;
+    fUpdateIn.physics = physics;
+    fUpdateIn.appliedFrame = playerPressureFatigueApplication;
+    fUpdateIn.sourceFrame = playerPressureFatigueSourceFrame;
+    fUpdateIn.rodPullResult = postStrokeRodPullResult;
+    fUpdateIn.rodControlResult = rodControlFrame.rodControlResult;
+    const playerPressureFatigueFrame =
+      this.#playerPressure.updatePlayerPressureFatigueFrame(fUpdateIn);
+    pipelineFrame.endStep();
+
+    const slowdownIn = this.#slowdownInput;
+    slowdownIn.target = this.#lineRecoveryFishSlowdownState;
+    slowdownIn.autoRecoveredMeters = recoverFrame.autoRecoveredMeters;
+    slowdownIn.holdRecoveredMeters = recoverFrame.holdRecoveredMeters;
+    slowdownIn.config =
+      this.#physicsConfig.getReelRecoveryConfig() ||
+      physics?.fight?.reelRecovery ||
+      this.#emptyObject;
+    this.#recoveryFishSlowdownPolicy.update(slowdownIn);
+
     const recoveredMeters = recoverFrame.recoveredMeters;
-    rodPullSystem.recoverStroke({
-      recoveredMeters: recoverFrame.autoRecoveredMeters,
-    });
-    const lineLimit = pipelineFrame.run(
-      "resolve_line_constraint",
-      () => this.#lineRecovery.resolveLineLimit({
-      floatEntity,
-      rodTipPosition,
-      lineSystem,
-      dragSystem,
-      dragContext,
-      tensionResult: tensionPreview,
-      physics,
-      velocity: motion.velocity,
-      hardLineLimitBeforeRelease: rodPullFrame.hardLineLimitBeforeRelease,
-    }),
-    );
-    const sectorFrame = pipelineFrame.run(
-      "inspect_pole_fight_sector",
-      () => this.#poleSector.inspectPoleFightSector({
-        floatEntity,
-        rodTipPosition,
-        lineSystem,
-      }),
-    );
+    this.#recoverStrokeInput.recoveredMeters = recoverFrame.autoRecoveredMeters;
+    rodPullSystem.recoverStroke(this.#recoverStrokeInput);
+
+    pipelineFrame.beginStep("resolve_line_constraint");
+    const lineLimitIn = this.#lineLimitInput;
+    lineLimitIn.floatEntity = floatEntity;
+    lineLimitIn.rodTipPosition = rodTipPosition;
+    lineLimitIn.lineSystem = lineSystem;
+    lineLimitIn.dragSystem = dragSystem;
+    lineLimitIn.dragContext = dragContext;
+    lineLimitIn.tensionResult = tensionPreview;
+    lineLimitIn.physics = physics;
+    lineLimitIn.velocity = motion.velocity;
+    lineLimitIn.hardLineLimitBeforeRelease = rodPullFrame.hardLineLimitBeforeRelease;
+    const lineLimit = this.#lineRecovery.resolveLineLimit(lineLimitIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("inspect_pole_fight_sector");
+    const poleSectorIn = this.#poleSectorInput;
+    poleSectorIn.floatEntity = floatEntity;
+    poleSectorIn.rodTipPosition = rodTipPosition;
+    poleSectorIn.lineSystem = lineSystem;
+    const sectorFrame = this.#poleSector.inspectPoleFightSector(poleSectorIn);
+    pipelineFrame.endStep();
+
     const finalLineState = sectorFrame.lineState || lineLimit.lineState;
     const finalLineConstraintState =
       lineLimit.lineConstraintState ||
       rodControlFrame.lineConstraintState ||
       motion.lineConstraintStateBeforeFishMotion;
-    const tensionResult = pipelineFrame.run(
-      "update_final_tension",
-      () => this.#landingTension.updateTension({
-      rodMotion,
-      tensionSystem,
-      stressSystem,
-      forceData,
-      rodPullResult: postStrokeRodPullResult,
-      fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-      rodControlResult: rodControlFrame.rodControlResult,
-      dragContext,
-      lineState: finalLineState,
-      hardLineLimit:
-        !!lineLimit.hardLineLimit ||
-        !!finalLineConstraintState?.hardLineLimit,
-      dtSec,
-      pullInput,
-    }),
-    );
-    const landingFrame = pipelineFrame.run(
-      "resolve_landing_frame",
-      () => this.#landingTension.buildLandingFrame({
-        forceData,
-        lineState: finalLineState,
-        tensionResult,
-      }),
-    );
-    const staminaFrame = pipelineFrame.run(
-      "resolve_stamina_frame",
-      () => this.#staminaFrameBuilder.buildStaminaFrame({
-        forceData,
-        rodPullResult: postStrokeRodPullResult,
-        rodControlResult: rodControlFrame.rodControlResult,
-        fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-        lineState: finalLineState,
-        stressSystem,
-        fishCondition,
-        floatEntity,
-        rodTipPosition,
-        physics,
-        fightInput,
-        dtSec,
-        isPullMode,
-        isRecoverMode,
-        holdReelRecover,
-        playerPressureFatigue: playerPressureFatigueFrame,
-      }),
-    );
+
+    pipelineFrame.beginStep("update_final_tension");
+    const finalTensionIn = this.#finalTensionInput;
+    finalTensionIn.rodMotion = rodMotion;
+    finalTensionIn.tensionSystem = tensionSystem;
+    finalTensionIn.stressSystem = stressSystem;
+    finalTensionIn.forceData = forceData;
+    finalTensionIn.rodPullResult = postStrokeRodPullResult;
+    finalTensionIn.fishRetrieveResult = rodPullFrame.fishRetrieveResult;
+    finalTensionIn.rodControlResult = rodControlFrame.rodControlResult;
+    finalTensionIn.dragContext = dragContext;
+    finalTensionIn.lineState = finalLineState;
+    finalTensionIn.hardLineLimit =
+      !!lineLimit.hardLineLimit ||
+      !!finalLineConstraintState?.hardLineLimit;
+    finalTensionIn.dtSec = dtSec;
+    finalTensionIn.pullInput = pullInput;
+    const tensionResult = this.#landingTension.updateTension(finalTensionIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_landing_frame");
+    const landingIn = this.#landingFrameInput;
+    landingIn.forceData = forceData;
+    landingIn.lineState = finalLineState;
+    landingIn.tensionResult = tensionResult;
+    const landingFrame = this.#landingTension.buildLandingFrame(landingIn);
+    pipelineFrame.endStep();
+
+    pipelineFrame.beginStep("resolve_stamina_frame");
+    const staminaIn = this.#staminaInput;
+    staminaIn.forceData = forceData;
+    staminaIn.rodPullResult = postStrokeRodPullResult;
+    staminaIn.rodControlResult = rodControlFrame.rodControlResult;
+    staminaIn.fishRetrieveResult = rodPullFrame.fishRetrieveResult;
+    staminaIn.lineState = finalLineState;
+    staminaIn.stressSystem = stressSystem;
+    staminaIn.fishCondition = fishCondition;
+    staminaIn.floatEntity = floatEntity;
+    staminaIn.rodTipPosition = rodTipPosition;
+    staminaIn.physics = physics;
+    staminaIn.fightInput = fightInput;
+    staminaIn.dtSec = dtSec;
+    staminaIn.isPullMode = isPullMode;
+    staminaIn.isRecoverMode = isRecoverMode;
+    staminaIn.holdReelRecover = holdReelRecover;
+    staminaIn.playerPressureFatigue = playerPressureFatigueFrame;
+    const staminaFrame = this.#staminaFrameBuilder.buildStaminaFrame(staminaIn);
+    pipelineFrame.endStep();
+
     const rodPullDisplay = rodPullSystem.getState();
 
-    const snapshotInput = {
-      dtSec,
-      forceData,
-      dragSystem,
-      lineState: finalLineState,
-      finalRecoverableLineMeters: lineLimit.finalRecoverableLineMeters,
-      initialRecoverableLineMeters: rodPullFrame.initialRecoverableLineMeters,
-      actualSlackMeters: tensionResult.slackMeters,
-      releaseResult: lineLimit.releaseResult,
-      recoveredMeters,
-      autoRecovery: recoverFrame.autoRecovery,
-      strokeDistanceFrame,
-      prePullStrokeDistanceFrame: rodPullFrame.prePullStrokeDistanceFrame,
-      autoRecoveredMeters: recoverFrame.autoRecoveredMeters,
-      holdRecoveredMeters: recoverFrame.holdRecoveredMeters,
-      hardLineLimit: lineLimit.hardLineLimit,
-      constraintResult: lineLimit.constraintResult,
-      rodPullDisplay,
-      rodPullResult: postStrokeRodPullResult,
-      rodPullMoveMeters: rodPullFrame.rodPullMoveMeters,
-      rodControlResult: rodControlFrame.rodControlResult,
-      rodControlMoveMeters: rodControlFrame.rodControlMoveMeters,
-      rodControlMovePx: rodControlFrame.rodControlMovePx,
-      rodControlMovementBlockReason: rodControlFrame.rodControlMovementBlockReason,
-      lineConstraintState: finalLineConstraintState,
-      holdReelRecoverMoveMeters: rodPullFrame.holdReelRecoverMoveMeters,
-      previousReelHoldEngaged: rodPullFrame.previousReelHoldEngaged,
-      previousReelHoldActive: rodPullFrame.previousReelHoldActive,
-      rodPullMovementBlockReason: rodPullFrame.rodPullMovementBlockReason,
-      reelHoldMovementBlockReason: rodPullFrame.reelHoldMovementBlockReason,
-      hardTensionBlocked: rodPullFrame.hardTensionBlocked,
-      fishRetrieveResult: rodPullFrame.fishRetrieveResult,
-      landingFrame,
-      staminaFrame,
-      tensionResult,
-      stressSystem,
-      physics,
-      isPullMode,
-      isRecoverMode,
-      holdReelRecover,
-      dragContext,
-      playerForceBudget,
-      playerPressureGain: playerPressureGainFrame,
-      playerTensionBuildRate: playerTensionBuildRateFrame,
-      playerReelFatigueSession: playerReelFatigueSessionFrame,
-      playerPressureFatigue: playerPressureFatigueFrame,
-      poleFightSectorFrame: sectorFrame,
-      fishCondition,
-    };
-    pipelineFrame.run("write_debug_snapshot", () => {
-      this.#writeFightFrame(snapshotInput);
-      if (this.#diagnosticsSnapshotBuilder) {
-        this.#debug = this.#diagnosticsSnapshotBuilder.build(snapshotInput, {
-          fightFrame: this.#fightFrame,
-          physicsConfig: this.#physicsConfig,
-          playerPullMotion: this.#playerPullMotionSmoother.getDiagnostics(),
-          playerMaxPowerY: this.#playerMaxPowerY,
-        });
-      }
-    });
+    const snapshotInput = this.#snapshotInput;
+    snapshotInput.dtSec = dtSec;
+    snapshotInput.forceData = forceData;
+    snapshotInput.dragSystem = dragSystem;
+    snapshotInput.lineState = finalLineState;
+    snapshotInput.finalRecoverableLineMeters = lineLimit.finalRecoverableLineMeters;
+    snapshotInput.initialRecoverableLineMeters = rodPullFrame.initialRecoverableLineMeters;
+    snapshotInput.actualSlackMeters = tensionResult.slackMeters;
+    snapshotInput.releaseResult = lineLimit.releaseResult;
+    snapshotInput.recoveredMeters = recoveredMeters;
+    snapshotInput.autoRecovery = recoverFrame.autoRecovery;
+    snapshotInput.strokeDistanceFrame = strokeDistanceFrame;
+    snapshotInput.prePullStrokeDistanceFrame = rodPullFrame.prePullStrokeDistanceFrame;
+    snapshotInput.autoRecoveredMeters = recoverFrame.autoRecoveredMeters;
+    snapshotInput.holdRecoveredMeters = recoverFrame.holdRecoveredMeters;
+    snapshotInput.hardLineLimit = lineLimit.hardLineLimit;
+    snapshotInput.constraintResult = lineLimit.constraintResult;
+    snapshotInput.rodPullDisplay = rodPullDisplay;
+    snapshotInput.rodPullResult = postStrokeRodPullResult;
+    snapshotInput.rodPullMoveMeters = rodPullFrame.rodPullMoveMeters;
+    snapshotInput.rodControlResult = rodControlFrame.rodControlResult;
+    snapshotInput.rodControlMoveMeters = rodControlFrame.rodControlMoveMeters;
+    snapshotInput.rodControlMovePx = rodControlFrame.rodControlMovePx;
+    snapshotInput.rodControlMovementBlockReason = rodControlFrame.rodControlMovementBlockReason;
+    snapshotInput.lineConstraintState = finalLineConstraintState;
+    snapshotInput.holdReelRecoverMoveMeters = rodPullFrame.holdReelRecoverMoveMeters;
+    snapshotInput.previousReelHoldEngaged = rodPullFrame.previousReelHoldEngaged;
+    snapshotInput.previousReelHoldActive = rodPullFrame.previousReelHoldActive;
+    snapshotInput.rodPullMovementBlockReason = rodPullFrame.rodPullMovementBlockReason;
+    snapshotInput.reelHoldMovementBlockReason = rodPullFrame.reelHoldMovementBlockReason;
+    snapshotInput.hardTensionBlocked = rodPullFrame.hardTensionBlocked;
+    snapshotInput.fishRetrieveResult = rodPullFrame.fishRetrieveResult;
+    snapshotInput.landingFrame = landingFrame;
+    snapshotInput.staminaFrame = staminaFrame;
+    snapshotInput.tensionResult = tensionResult;
+    snapshotInput.stressSystem = stressSystem;
+    snapshotInput.physics = physics;
+    snapshotInput.isPullMode = isPullMode;
+    snapshotInput.isRecoverMode = isRecoverMode;
+    snapshotInput.holdReelRecover = holdReelRecover;
+    snapshotInput.dragContext = dragContext;
+    snapshotInput.playerForceBudget = playerForceBudget;
+    snapshotInput.playerPressureGain = playerPressureGainFrame;
+    snapshotInput.playerTensionBuildRate = playerTensionBuildRateFrame;
+    snapshotInput.playerReelFatigueSession = playerReelFatigueSessionFrame;
+    snapshotInput.playerPressureFatigue = playerPressureFatigueFrame;
+    snapshotInput.poleFightSectorFrame = sectorFrame;
+    snapshotInput.fishCondition = fishCondition;
+
+    pipelineFrame.beginStep("write_debug_snapshot");
+    this.#writeFightFrame(snapshotInput);
+    if (this.#diagnosticsSnapshotBuilder) {
+      this.#debug = this.#diagnosticsSnapshotBuilder.build(snapshotInput, {
+        fightFrame: this.#fightFrame,
+        physicsConfig: this.#physicsConfig,
+        playerPullMotion: this.#playerPullMotionSmoother.getDiagnostics(),
+        playerMaxPowerY: this.#playerMaxPowerY,
+      });
+    }
+    pipelineFrame.endStep();
+
     stressSystem.setFightFrame(this.#fightFrame);
     if (this.#diagnosticsSnapshotBuilder) {
       this.#debug.fightPipeline = pipelineFrame.toDebugData();
@@ -541,23 +621,22 @@ export class FightPhysicsOrchestrator {
     const controlFrame = this.#controlFrame;
     controlFrame.pullHeld = isPullMode;
     controlFrame.slackLine = tensionResult.slackLine === true;
-    return {
-      consumedSwipe: false,
-      forces: {
-        pX: rodControlFrame.rodControlResult?.forceKg || 0,
-        pY: rodPullFrame.rodPullResult.forceKg,
-        fX: forceData.targetVelocity.x,
-        fY: forceData.targetVelocity.y,
-      },
-      pMax: this.#playerMaxPowerY,
-      fMag: forceData.totalFishForceKg,
-      forceData,
-      fightFrame: {
-        landing: landingFrame,
-        stamina: staminaFrame,
-        control: controlFrame,
-      },
-    };
+
+    const forces = this.#stepForces;
+    forces.pX = rodControlFrame.rodControlResult?.forceKg || 0;
+    forces.pY = rodPullFrame.rodPullResult.forceKg;
+    forces.fX = forceData.targetVelocity.x;
+    forces.fY = forceData.targetVelocity.y;
+
+    const stepFightFrame = this.#stepFightFrame;
+    stepFightFrame.landing = landingFrame;
+    stepFightFrame.stamina = staminaFrame;
+
+    const result = this.#stepResult;
+    result.pMax = this.#playerMaxPowerY;
+    result.fMag = forceData.totalFishForceKg;
+    result.forceData = forceData;
+    return result;
   }
 
   #getDtSec(dtMs, physics) {
@@ -567,21 +646,21 @@ export class FightPhysicsOrchestrator {
     ) / 1000;
   }
 
-  #composeFightInput(input = {}) {
-    const source = input || {};
+  #composeFightInput(input) {
+    const source = input || this.#emptyObject;
     const target = this.#composedInputScratch;
     Object.assign(target, source);
 
-    const actions = source.fightActions || this.#fightInputActionComposer.compose(
-      source,
-      {
-        keys: this.#config?.input?.keys || {},
-        rodControlInput:
-          this.#physicsConfig?.getRodControlConfig?.()?.input ||
-          this.#config?.physics?.fight?.rodControl?.input ||
-          {},
-      },
-    );
+    let actions = source.fightActions;
+    if (!actions) {
+      const opts = this.#composeOptions;
+      opts.keys = this.#config?.input?.keys || this.#emptyObject;
+      opts.rodControlInput =
+        this.#physicsConfig?.getRodControlConfig?.()?.input ||
+        this.#config?.physics?.fight?.rodControl?.input ||
+        this.#emptyObject;
+      actions = this.#fightInputActionComposer.compose(source, opts);
+    }
 
     if (!actions?.hold || !actions?.lateralControl) {
       target.fightActions = null;
@@ -602,44 +681,46 @@ export class FightPhysicsOrchestrator {
     return target;
   }
 
-  #updateInput({ input, pullInputMapper, dragSystem, dtSec }) {
-    const pullInput = pullInputMapper.update(input) || {
-      pullHeld: !!input?.isPulling,
-      pullStartedThisFrame: !!input?.isPulling,
-      pullReleasedThisFrame: false,
-    };
+  #updateInput(input, pullInputMapper, dragSystem, dtSec) {
+    let pullInput = pullInputMapper.update(input);
+    if (!pullInput) {
+      pullInput = this.#fallbackPullInput;
+      pullInput.pullHeld = !!input?.isPulling;
+      pullInput.pullStartedThisFrame = !!input?.isPulling;
+      pullInput.pullReleasedThisFrame = false;
+    }
     dragSystem.update(input, dtSec);
     return pullInput;
   }
 
-  #resolveRodControlIntent({
+  #resolveRodControlIntent(
     fightInput,
     floatEntity,
     rodTipPosition,
     rodControlTargetAnchor,
     actualRodTipPosition,
     rodControlSystem,
-  }) {
+  ) {
     if (!rodControlSystem?.resolveIntent) return null;
-    return rodControlSystem.resolveIntent({
-      inputState: fightInput,
-      fishPosition: floatEntity.getPosition(),
-      rodTipPosition,
-      baseRodTipPosition: rodControlTargetAnchor || rodTipPosition,
-      actualRodTipPosition,
-      config: this.#physicsConfig.getRodControlConfig() || {},
-    });
+    const intentIn = this.#rodControlIntentInput;
+    intentIn.inputState = fightInput;
+    intentIn.fishPosition = floatEntity.getPosition();
+    intentIn.rodTipPosition = rodTipPosition;
+    intentIn.baseRodTipPosition = rodControlTargetAnchor || rodTipPosition;
+    intentIn.actualRodTipPosition = actualRodTipPosition;
+    intentIn.config = this.#physicsConfig.getRodControlConfig() || this.#emptyObject;
+    return rodControlSystem.resolveIntent(intentIn);
   }
 
-  #resolveRodControlTargetAnchor({
+  #resolveRodControlTargetAnchor(
     currentBaseRodTipPosition,
     castBaseRodTipPosition,
     physics,
-  } = {}) {
+  ) {
     const config =
       this.#physicsConfig.getRodControlConfig() ||
       physics?.fight?.rodControl ||
-      {};
+      this.#emptyObject;
     const requestedMode =
       config.alignment?.targetAnchorMode === "cast_base"
         ? "cast_base"
@@ -653,43 +734,43 @@ export class FightPhysicsOrchestrator {
         ? castBaseRodTipPosition
         : currentBaseRodTipPosition;
     if (!hasFinitePoint(source)) return null;
-    return Object.freeze({
-      x: Number(source.x),
-      y: Number(source.y),
-      mode,
-    });
+    const anchor = this.#targetAnchor;
+    anchor.x = Number(source.x);
+    anchor.y = Number(source.y);
+    anchor.mode = mode;
+    return anchor;
   }
 
-  #resolveDragContext({ hasReel, dragSupported, dragSystem, forceData, maxTackleLoadKg, rodLimitKg }) {
+  #resolveDragContext(hasReel, dragSupported, dragSystem, forceData, maxTackleLoadKg, rodLimitKg) {
     const clampedDrag = Math.max(0, Math.min(1, Number(dragSystem.value) || 0));
-    const player = forceData?.player || {};
+    const player = forceData?.player || this.#emptyObject;
     const fallbackDragLimitKg = dragSupported
       ? Number(player.dragLimitKg) || 0
       : maxTackleLoadKg;
     const effectiveDragLimitKg = Number.isFinite(Number(player.effectiveDragLimitKg))
       ? Number(player.effectiveDragLimitKg)
       : fallbackDragLimitKg;
-    const dragLocked = DragLockPolicy.isLocked({
-      dragSupported,
-      dragRatio: clampedDrag,
-      dragLimitKg: effectiveDragLimitKg,
-      weakestTackleLimitKg: maxTackleLoadKg,
-    });
+    const lockIn = this.#dragLockInput;
+    lockIn.dragSupported = dragSupported;
+    lockIn.dragRatio = clampedDrag;
+    lockIn.dragLimitKg = effectiveDragLimitKg;
+    lockIn.weakestTackleLimitKg = maxTackleLoadKg;
+    const dragLocked = DragLockPolicy.isLocked(lockIn);
     const dragOpen =
       dragSupported &&
       !dragLocked &&
       clampedDrag <= 0.000001;
 
-    return {
-      clampedDrag,
-      maxTackleLoadKg,
-      rodLimitKg,
-      effectiveDragLimitKg,
-      dragLocked,
-      dragOpen,
-      hasReel,
-      dragSupported,
-    };
+    const ctx = this.#dragContext;
+    ctx.clampedDrag = clampedDrag;
+    ctx.maxTackleLoadKg = maxTackleLoadKg;
+    ctx.rodLimitKg = rodLimitKg;
+    ctx.effectiveDragLimitKg = effectiveDragLimitKg;
+    ctx.dragLocked = dragLocked;
+    ctx.dragOpen = dragOpen;
+    ctx.hasReel = hasReel;
+    ctx.dragSupported = dragSupported;
+    return ctx;
   }
 
   resetPlayerPullMotion() {

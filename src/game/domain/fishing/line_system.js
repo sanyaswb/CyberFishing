@@ -40,6 +40,32 @@ export class LineSystem {
     correctionPx: 0,
     hardLimit: false,
   };
+  // Spec 192: producer-owned line state record; callers that keep an earlier snapshot pass their own `out`.
+  #state = {
+    hasReel: false,
+    baseReachMeters: 0,
+    reelLineMeters: 0,
+    totalLineMeters: 0,
+    totalLengthMeters: 0,
+    releasedMeters: 0,
+    remainingMeters: 0,
+    canReleaseLine: false,
+    spoolEmpty: true,
+    maxRemainingMeters: 0,
+    distanceMeters: 0,
+    freeReleasedLineMeters: 0,
+    recoverableLineMeters: 0,
+    actualSlackMeters: 0,
+    isFullyExtended: false,
+    lineExtensionRatio: 0,
+    effectiveLineMaxLoadKg: 0,
+    lastReleasedMeters: 0,
+    lastRecoveredMeters: 0,
+    virtualLineMeters: 0,
+    lastVirtualRecoveredMeters: 0,
+    lastReleaseResult: null,
+    lastConstraintResult: null,
+  };
   #distanceCalculator;
   // TK-364: God mode infiniteCasting line ({ reserveMeters, poleRetrieveSpeedMetersPerSec, poleMinEfficiency }) or null.
   // A reel gets a spool of at least reserveMeters, so a fish hooked beyond the tackle's normal line is not pulled to it.
@@ -118,7 +144,7 @@ export class LineSystem {
     this.#initialSlackMeters = Math.max(0, Number(meters) || 0);
   }
 
-  updateDistance(fishPosition, rodTipPosition) {
+  updateDistance(fishPosition, rodTipPosition, out = null) {
     const distancePx = Math.hypot(
       fishPosition.x - rodTipPosition.x,
       fishPosition.y - rodTipPosition.y,
@@ -139,7 +165,7 @@ export class LineSystem {
     }
 
     this.#refreshState();
-    return this.getState();
+    return this.getState(out);
   }
 
   releaseForDistance(control = 0) {
@@ -152,30 +178,29 @@ export class LineSystem {
         0,
         this.#distanceMeters - this.#releasedMeters,
       );
-      return this.#setReleaseResult({
+      const hasDemand = demandedMeters > 0.000001;
+      const noReserve = this.#remainingMeters <= 0.001;
+      return this.#writeReleaseResult(
+        0,
         demandedMeters,
-        unsatisfiedMeters: demandedMeters,
-        hasReserveAfterRelease: this.#remainingMeters > 0.001,
-        hardLimitReached:
-          demandedMeters > 0.000001 &&
-          this.#remainingMeters <= 0.001,
-        lineLengthLocked: demandedMeters > 0.000001,
-        blockedByHardLimit:
-          demandedMeters > 0.000001 &&
-          this.#remainingMeters <= 0.001,
-        releaseBlockedReason:
-          demandedMeters > 0.000001
-            ? "spool_empty"
-            : "none",
-      });
+        0,
+        demandedMeters,
+        false,
+        !noReserve,
+        hasDemand && noReserve,
+        hasDemand,
+        false,
+        hasDemand && noReserve,
+        hasDemand ? "spool_empty" : "none",
+      );
     }
 
     const excess = this.#distanceMeters - this.#releasedMeters;
     if (excess <= 0) {
       this.#refreshState();
-      return this.#setReleaseResult({
-        hasReserveAfterRelease: this.#remainingMeters > 0.001,
-      });
+      return this.#writeReleaseResult(
+        0, 0, 0, 0, false, this.#remainingMeters > 0.001, false, false, false, false, "none",
+      );
     }
 
     let releaseRatio = 0;
@@ -205,23 +230,19 @@ export class LineSystem {
       unsatisfied > 0.000001 && this.#remainingMeters <= 0.001;
     const blockedByDrag =
       unsatisfied > 0.000001 && this.#remainingMeters > 0.001;
-    return this.#setReleaseResult({
-      releasedMeters: released,
-      demandedMeters: excess,
-      satisfiedMeters: released,
-      unsatisfiedMeters: unsatisfied,
-      didSlip: released > 0.000001,
-      hasReserveAfterRelease: this.#remainingMeters > 0.001,
-      hardLimitReached: blockedByHardLimit,
-      lineLengthLocked: unsatisfied > 0.000001,
+    return this.#writeReleaseResult(
+      released,
+      excess,
+      released,
+      unsatisfied,
+      released > 0.000001,
+      this.#remainingMeters > 0.001,
+      blockedByHardLimit,
+      unsatisfied > 0.000001,
       blockedByDrag,
       blockedByHardLimit,
-      releaseBlockedReason: blockedByHardLimit
-        ? "spool_empty"
-        : blockedByDrag
-          ? "drag_holding"
-          : "none",
-    });
+      blockedByHardLimit ? "spool_empty" : blockedByDrag ? "drag_holding" : "none",
+    );
   }
 
   recoverLineCredit({
@@ -331,30 +352,32 @@ export class LineSystem {
     const released = Math.max(0, this.#releasedMeters - before);
     this.#lastReleasedMeters = released;
     const unsatisfied = Math.max(0, excess - released);
-    return this.#setReleaseResult({
-      releasedMeters: released,
-      demandedMeters: excess,
-      satisfiedMeters: released,
-      unsatisfiedMeters: unsatisfied,
-      didSlip: released > 0.000001,
-      hasReserveAfterRelease: this.#releasedMeters < this.#godReserveMeters() - 0.001,
-      hardLimitReached: unsatisfied > 0.000001,
-      lineLengthLocked: unsatisfied > 0.000001,
-      blockedByHardLimit: unsatisfied > 0.000001,
-      releaseBlockedReason: unsatisfied > 0.000001 ? "spool_empty" : "none",
-    });
+    const hasUnsatisfied = unsatisfied > 0.000001;
+    return this.#writeReleaseResult(
+      released,
+      excess,
+      released,
+      unsatisfied,
+      released > 0.000001,
+      this.#releasedMeters < this.#godReserveMeters() - 0.001,
+      hasUnsatisfied,
+      hasUnsatisfied,
+      false,
+      hasUnsatisfied,
+      hasUnsatisfied ? "spool_empty" : "none",
+    );
   }
 
   constrainPosition(position, velocity, rodTipPosition) {
     const maxDistancePx = this.#releasedMeters * this.#pixelsPerMeter;
-    if (maxDistancePx <= 0) return this.#setConstraintResult();
+    if (maxDistancePx <= 0) return this.#writeConstraintResult(false, 0, false);
 
     const dx = position.x - rodTipPosition.x;
     const dy = position.y - rodTipPosition.y;
     const distancePx = Math.hypot(dx, dy);
     const tolerancePx = this.#constraintTolerancePx();
     if (distancePx <= maxDistancePx + tolerancePx || distancePx <= 0) {
-      return this.#setConstraintResult();
+      return this.#writeConstraintResult(false, 0, false);
     }
 
     const nx = dx / distancePx;
@@ -369,11 +392,11 @@ export class LineSystem {
     }
 
     this.updateDistance(position, rodTipPosition);
-    return this.#setConstraintResult({
-      constrained: true,
-      correctionPx: distancePx - maxDistancePx,
-      hardLimit: this.#remainingMeters <= 0.001,
-    });
+    return this.#writeConstraintResult(
+      true,
+      distancePx - maxDistancePx,
+      this.#remainingMeters <= 0.001,
+    );
   }
 
   getEffectiveLineMaxLoadKg() {
@@ -402,36 +425,36 @@ export class LineSystem {
     return min + Math.max(0, Math.min(1, Number(roll) || 0)) * (max - min);
   }
 
-  getState() {
+  getState(out = null) {
     const freeReleasedLineMeters = Math.max(
       0,
       this.#releasedMeters - this.#distanceMeters,
     );
-    return {
-      hasReel: this.#hasReel,
-      baseReachMeters: this.#baseReachMeters,
-      reelLineMeters: this.#reelLineMeters,
-      totalLineMeters: this.#totalLengthMeters,
-      totalLengthMeters: this.#totalLengthMeters,
-      releasedMeters: this.#releasedMeters,
-      remainingMeters: this.#remainingMeters,
-      canReleaseLine: this.#remainingMeters > 0.001,
-      spoolEmpty: this.#remainingMeters <= 0.001,
-      maxRemainingMeters: this.#maxRemainingMeters,
-      distanceMeters: this.#distanceMeters,
-      freeReleasedLineMeters,
-      recoverableLineMeters: freeReleasedLineMeters,
-      actualSlackMeters: 0,
-      isFullyExtended: this.#isFullyExtended,
-      lineExtensionRatio: this.#lineExtensionRatio,
-      effectiveLineMaxLoadKg: this.getEffectiveLineMaxLoadKg(),
-      lastReleasedMeters: this.#lastReleasedMeters,
-      lastRecoveredMeters: this.#lastRecoveredMeters,
-      virtualLineMeters: Math.max(0, this.#poleVirtualMeters - this.#poleNormalMeters),
-      lastVirtualRecoveredMeters: this.#lastVirtualRecoveredMeters,
-      lastReleaseResult: this.#lastReleaseResult,
-      lastConstraintResult: this.#lastConstraintResult,
-    };
+    const target = out || this.#state;
+    target.hasReel = this.#hasReel;
+    target.baseReachMeters = this.#baseReachMeters;
+    target.reelLineMeters = this.#reelLineMeters;
+    target.totalLineMeters = this.#totalLengthMeters;
+    target.totalLengthMeters = this.#totalLengthMeters;
+    target.releasedMeters = this.#releasedMeters;
+    target.remainingMeters = this.#remainingMeters;
+    target.canReleaseLine = this.#remainingMeters > 0.001;
+    target.spoolEmpty = this.#remainingMeters <= 0.001;
+    target.maxRemainingMeters = this.#maxRemainingMeters;
+    target.distanceMeters = this.#distanceMeters;
+    target.freeReleasedLineMeters = freeReleasedLineMeters;
+    target.recoverableLineMeters = freeReleasedLineMeters;
+    target.actualSlackMeters = 0;
+    target.isFullyExtended = this.#isFullyExtended;
+    target.lineExtensionRatio = this.#lineExtensionRatio;
+    target.effectiveLineMaxLoadKg = this.getEffectiveLineMaxLoadKg();
+    target.lastReleasedMeters = this.#lastReleasedMeters;
+    target.lastRecoveredMeters = this.#lastRecoveredMeters;
+    target.virtualLineMeters = Math.max(0, this.#poleVirtualMeters - this.#poleNormalMeters);
+    target.lastVirtualRecoveredMeters = this.#lastVirtualRecoveredMeters;
+    target.lastReleaseResult = this.#lastReleaseResult;
+    target.lastConstraintResult = this.#lastConstraintResult;
+    return target;
   }
 
   #refreshState() {
@@ -457,28 +480,39 @@ export class LineSystem {
     return 0.5;
   }
 
-  #setReleaseResult(result = {}) {
-    this.#lastReleaseResult.releasedMeters = result.releasedMeters ?? 0;
-    this.#lastReleaseResult.demandedMeters = result.demandedMeters ?? 0;
-    this.#lastReleaseResult.satisfiedMeters = result.satisfiedMeters ?? 0;
-    this.#lastReleaseResult.unsatisfiedMeters = result.unsatisfiedMeters ?? 0;
-    this.#lastReleaseResult.didSlip = !!result.didSlip;
-    this.#lastReleaseResult.hasReserveAfterRelease =
-      result.hasReserveAfterRelease ?? this.#remainingMeters > 0.001;
-    this.#lastReleaseResult.hardLimitReached = !!result.hardLimitReached;
-    this.#lastReleaseResult.lineLengthLocked = !!result.lineLengthLocked;
-    this.#lastReleaseResult.blockedByDrag = !!result.blockedByDrag;
-    this.#lastReleaseResult.blockedByHardLimit =
-      !!result.blockedByHardLimit;
-    this.#lastReleaseResult.releaseBlockedReason =
-      result.releaseBlockedReason || "none";
-    return this.#lastReleaseResult;
+  #writeReleaseResult(
+    releasedMeters,
+    demandedMeters,
+    satisfiedMeters,
+    unsatisfiedMeters,
+    didSlip,
+    hasReserveAfterRelease,
+    hardLimitReached,
+    lineLengthLocked,
+    blockedByDrag,
+    blockedByHardLimit,
+    releaseBlockedReason,
+  ) {
+    const target = this.#lastReleaseResult;
+    target.releasedMeters = releasedMeters;
+    target.demandedMeters = demandedMeters;
+    target.satisfiedMeters = satisfiedMeters;
+    target.unsatisfiedMeters = unsatisfiedMeters;
+    target.didSlip = didSlip;
+    target.hasReserveAfterRelease = hasReserveAfterRelease;
+    target.hardLimitReached = hardLimitReached;
+    target.lineLengthLocked = lineLengthLocked;
+    target.blockedByDrag = blockedByDrag;
+    target.blockedByHardLimit = blockedByHardLimit;
+    target.releaseBlockedReason = releaseBlockedReason;
+    return target;
   }
 
-  #setConstraintResult(result = {}) {
-    this.#lastConstraintResult.constrained = !!result.constrained;
-    this.#lastConstraintResult.correctionPx = result.correctionPx ?? 0;
-    this.#lastConstraintResult.hardLimit = !!result.hardLimit;
-    return this.#lastConstraintResult;
+  #writeConstraintResult(constrained, correctionPx, hardLimit) {
+    const target = this.#lastConstraintResult;
+    target.constrained = constrained;
+    target.correctionPx = correctionPx;
+    target.hardLimit = hardLimit;
+    return target;
   }
 }

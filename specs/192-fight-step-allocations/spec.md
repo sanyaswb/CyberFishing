@@ -144,3 +144,30 @@
     `FightDiagnosticsSnapshotBuilder`, що тримав `staminaFrame`). Обидва доведено підміною і `cmp`.
   - Найбільші, що лишились (Б/крок): оркестратор ~6.8 К, рух вудки ~4.3 К, `LineSystem` ~4.2 К, рух риби ~4.1 К,
     `FishRetrieveResult` ~3.9 К, сектор махової вудки ~6.5 К — етап B.
+- **Етап B — TK-423 (v0.52.102).** Крок бою (код гри): простій ~82 → ~33.3 КБ, тяга ~91 → ~36.4 КБ, вилов ~85 →
+  ~33.9 КБ (−60 % за етап B, −74 % сумарно від старту spec 192); бюджет `game-cycle` 35 000 / 38 300 / 35 700 Б.
+  Звіт ігрового циклу байт у байт той самий.
+  - `FightPhysicsPipeline` / `FightPhysicsPipelineFrame` — один повторно використовуваний кадр із попередньо створеними
+    записами кроків і `beginStep`/`endStep` без 25 замикань на крок (таймінги пишуться лише в DEV);
+    `FightPhysicsOrchestrator` — повторні scratch-входи для стадій і власні записи (`#targetAnchor`, `#dragContext`,
+    `#recoverFrame`, `#stepResult`).
+  - `LineSystem.getState(out)` / `updateDistance(..., out)` — власний запис `#state`, а стадії, яким потрібен знімок
+    «до» й «після» (`FightFishMotionStage`, `FightRodMovementStage`), передають свої `out`-записи; без тимчасових
+    об'єктів у `#writeReleaseResult` / `#writeConstraintResult`.
+  - `PoleFightSectorGeometry`, `PoleFightSectorConstraint`, `FightPoleSector` — прямі скалярні обчислення (`containsXY`),
+    переписування `#frame` без `Object.assign`/spread і без створення об'єктів у бінарному пошуку межі.
+  - `FightFishMotionStage`, `FightRodMovementStage` — власні записи результатів і scratch-входів без spread-копій.
+  - `FishRetrieveResult` (`withAppliedMovement` мутує на місці — єдиний споживач `FightRodMovementStage`),
+    `FishRetrieveSystem` (один `#result`), `DragForceCalculator` (власний запис без `Object.freeze`),
+    `RodLateralControlSystem` (власні `#targetFrame`, `#intentFrame`, `#result`, `#forceFrame`, `#moveFrame`),
+    `RodPullSystem` / `RodPullCalculator` (`calculateNextState(in, out)`), `FightPlayerPressureStage` (прибрано мертві
+    заморожені `fallback`-об'єкти, власні записи втоми), `PlayerPressureFatigueCalculator` (власний `#frame`),
+    `TackleStressAccumulator` / `TackleStressSystem` (власний `#resultRecord`, кешований scratch конфігу стресу).
+  - `FightLandingTensionStage` — повторні scratch-входи для `calculateTension`, `updateTensionFrame`, компенсації й провису.
+  - Додано уточнення hot path vs cold path у `DEVELOPMENT_RULES.md`.
+  - Перевірки: знижений бюджет падає на старому `LineSystem` (простій 36 596 Б при бюджеті 35 000 Б; відновлено й
+    перевірено байт у байт); `runFightRecordContractCheck` перевіряє `LineSystem`, `DragForceCalculator`,
+    `TackleStressAccumulator` і незмінність DEV-знімка після наступних кроків.
+  - Найбільші, що лишились (Б/крок, середнє): `fish_force_system.js` ~3.4 К, `fight_fish_motion_stage.js` ~2.2 К,
+    `stamina_phase_machine.js` ~1.7 К, `reel_hold_recovery_system.js` ~1.4 К, `line_constraint_state_resolver.js` ~1.4 К,
+    `player_force_system.js` ~1.3 К, `tackle_failure_selector.js` ~1.1 К, `line_tension_calculator.js` ~1.1 К — етап C.

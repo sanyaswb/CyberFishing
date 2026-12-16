@@ -1934,9 +1934,10 @@ runHookEscapeCheck();
 // TK-421: how much a fight step allocates — V8's sampling heap profiler (utils/testing/core/allocation_meter.js) on
 // the production fight composition (no DEV snapshot; the config adapter cached as in the game). The budgets are the
 // measured state + 5 % (runs differ by 1–2 %), lowered with each stage of spec 192: ~130 KB per step at TK-421,
-// ~82 / 91 / 85 KB after stage A (TK-422: the stamina frame, the weakest part, the fish forces as producer records).
+// ~82 / 91 / 85 KB after stage A (TK-422), ~33 / 36 / 34 KB after stage B (TK-423: orchestrator, pipeline, line,
+// pole sector, motion, rod pull/control, retrieve, drag, pressure/fatigue, stress as producer records).
 // On failure it names the allocating functions. Silent (throws) so the reported check list stays the reference.
-const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 86000, pull: 96000, landing: 89300 };
+const FIGHT_ALLOCATION_BUDGET_BYTES_PER_STEP = { idle: 35000, pull: 38300, landing: 35700 };
 
 function runFightAllocationCheck() {
   const recorded = checks.length;
@@ -2020,6 +2021,28 @@ function runFightRecordContractCheck(scenario) {
   const weakest = fight.tensionMeter.getWeakestTackleLimitFrame();
   if (fight.tensionMeter.getWeakestTackleLimitFrame() !== weakest) {
     throw new Error("spec 192: the weakest tackle part is the resolver's one record, not a new one per call");
+  }
+  const LineSystemCls = domainClass("LineSystem", "src/game/domain/fishing/line_system.js");
+  const lineSys = new LineSystemCls({ rod: equipment.rod, reel: equipment.reel, config });
+  const lineState = lineSys.getState();
+  if (lineSys.getState() !== lineState) {
+    throw new Error("spec 192: LineSystem.getState() returns its own record, not a new one per call");
+  }
+  const lineStateCopy = {};
+  if (lineSys.getState(lineStateCopy) !== lineStateCopy || lineStateCopy === lineState) {
+    throw new Error("spec 192: LineSystem.getState(out) writes into the caller's record");
+  }
+  const DragCalc = domainClass("DragForceCalculator", "src/game/domain/fishing/drag_force_calculator.js");
+  const dragCalc = new DragCalc();
+  const dragRec = dragCalc.calculate({ fishOppositionKg: 4, dragLimitKg: 3, dragRatio: 0.5 });
+  if (dragCalc.calculate({ fishOppositionKg: 5, dragLimitKg: 3, dragRatio: 0.5 }) !== dragRec) {
+    throw new Error("spec 192: DragForceCalculator.calculate() returns its own record, not a new one per call");
+  }
+  const StressAcc = domainClass("TackleStressAccumulator", "src/game/domain/fishing/tackle_stress_accumulator.js");
+  const stressAcc = new StressAcc();
+  const stressRec = stressAcc.update({ effectiveTensionKg: 2, mainTackleLimitKg: 4, dtSec: 0.033 });
+  if (stressAcc.update({ effectiveTensionKg: 2, mainTackleLimitKg: 4, dtSec: 0.033 }) !== stressRec) {
+    throw new Error("spec 192: TackleStressAccumulator.update() returns its own record, not a new one per call");
   }
   const first = snapshot();
   const firstText = JSON.stringify(first);

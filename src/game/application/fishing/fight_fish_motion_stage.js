@@ -28,6 +28,74 @@ export class FightFishMotionStage {
   #recoveryFishSlowdownPolicy;
   #lineConstraint;
   #poleSector;
+  // Spec 192: producer-owned stage records and scratch inputs, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #lineStateBeforeFishMotion = {};
+  #landingPolicyIn = { rod: null, reel: null };
+  #landingDistanceIn = { rod: null, reel: null, config: null, lineDistanceMeters: 0 };
+  #catchZoneEvent = {
+    type: FISH_FIGHT_EVENT.CATCH_ZONE_ENTERED,
+    lineDistanceMeters: 0,
+    shoreLandingDistanceMeters: 0,
+    landingDistanceMeters: 0,
+  };
+  #lastDashIn = {
+    dtMs: 0,
+    lineDistanceMeters: 0,
+    shoreLandingDistanceMeters: 0,
+    horizontalDistanceMeters: 0,
+    landingDistanceMeters: 0,
+  };
+  #fishForceIn = {};
+  #dragLockIn = { dragSupported: false, dragRatio: 0, dragLimitKg: 0, weakestTackleLimitKg: 0 };
+  #dragContext = { clampedDrag: 0, dragLocked: false, dragOpen: false, hasReel: false, dragSupported: false };
+  #lineConstraintIn = { lineState: null, dragContext: null, fishRetrieveResult: null };
+  #activeProjIn = { position: null, rodTipPosition: null, rawVelocity: null, lineConstraintState: null, dtSec: 0 };
+  #previewProjIn = { position: null, rodTipPosition: null, rawVelocity: null, lineConstraintState: null, dtSec: 0 };
+  #radialMoveIn = {
+    position: null,
+    rodTipPosition: null,
+    freeVelocity: null,
+    constrainedVelocity: null,
+    releasedMeters: 0,
+    pixelsPerMeter: 50,
+    dtSec: 0,
+  };
+  #applyMoveIn = {
+    boundsRect: null,
+    dt: 0,
+    environment: null,
+    checkWater: null,
+    input: null,
+    pullDirection: null,
+    targetVelocity: null,
+  };
+  #fallbackMovementFrame = {
+    actualSpeedPxPerSec: 0,
+    targetSpeedPxPerSec: 0,
+    dampingApplied: true,
+    fallbackDampedUpdate: true,
+  };
+  #fromPosScratch = { x: 0, y: 0 };
+  #limitRadiusIn = { lineState: null };
+  #sectorAngleIn = {
+    fromPosition: null,
+    proposedPosition: null,
+    velocity: null,
+    origin: null,
+    limitRadiusPx: 0,
+    adjustVelocity: true,
+  };
+  #rodStrokeSignIn = { fishY: 0, rodTipY: 0 };
+  #rodStrokeCalcIn = { previousFishY: 0, currentFishY: 0, pixelsPerMeter: 50, towardPlayerYSign: 1 };
+  #yMovementFrame = {};
+  #motionResult = {
+    forceData: null,
+    velocity: null,
+    movementFrame: null,
+    lineStateBeforeFishMotion: null,
+    lineConstraintStateBeforeFishMotion: null,
+  };
 
   constructor({ config, physicsConfig, recoveryFishSlowdownPolicy, lineConstraint, poleSector }) {
     this.#config = config;
@@ -35,6 +103,7 @@ export class FightFishMotionStage {
     this.#recoveryFishSlowdownPolicy = recoveryFishSlowdownPolicy;
     this.#lineConstraint = lineConstraint;
     this.#poleSector = poleSector;
+    this.#sectorAngleIn.fromPosition = this.#fromPosScratch;
   }
 
   updateFishMotion({
@@ -60,86 +129,88 @@ export class FightFishMotionStage {
     const previousFishX = Number(fishPosition.x) || 0;
     const previousFishY = Number(fishPosition.y) || 0;
     const fishVelocity = floatEntity.getVelocity() || this.#velocityScratch.set(0, 0);
-    const lineState = lineSystem.updateDistance(fishPosition, rodTipPosition);
-    const previousRodPullState = rodPullSystem.getState() || {};
+    const lineState = lineSystem.updateDistance(
+      fishPosition,
+      rodTipPosition,
+      this.#lineStateBeforeFishMotion,
+    );
+    const previousRodPullState = rodPullSystem.getState() || this.#emptyObject;
     const activeRodHoldKg = input?.isPulling
       ? Number(
           previousRodPullState.effectiveForceKg ??
             previousRodPullState.forceKg,
         ) || 0
       : 0;
-    const landingPolicy = this.#landingPolicyResolver.resolve({ rod, reel });
-    const landingDistanceMeters = landingPolicy.getLandingDistanceMeters({
-      rod,
-      reel,
-      config: this.#config,
-      lineDistanceMeters: lineState.distanceMeters,
-    });
-    const shoreLandingDistanceMeters = this.#calculateShoreLandingDistanceMeters({
+    const lpIn = this.#landingPolicyIn;
+    lpIn.rod = rod;
+    lpIn.reel = reel;
+    const landingPolicy = this.#landingPolicyResolver.resolve(lpIn);
+    const ldIn = this.#landingDistanceIn;
+    ldIn.rod = rod;
+    ldIn.reel = reel;
+    ldIn.config = this.#config;
+    ldIn.lineDistanceMeters = lineState.distanceMeters;
+    const landingDistanceMeters = landingPolicy.getLandingDistanceMeters(ldIn);
+    const shoreLandingDistanceMeters = this.#calculateShoreLandingDistanceMeters(
       fishPosition,
       bounds,
-    });
+    );
     const inCatchZone =
       landingDistanceMeters > 0 &&
       shoreLandingDistanceMeters <= landingDistanceMeters + 0.001;
     if (inCatchZone && !this.#fishWasInCatchZone) {
-      fishForceSystem.handleFightEvent({
-        type: FISH_FIGHT_EVENT.CATCH_ZONE_ENTERED,
-        lineDistanceMeters: lineState.distanceMeters,
-        shoreLandingDistanceMeters,
-        landingDistanceMeters,
-      });
+      const ev = this.#catchZoneEvent;
+      ev.lineDistanceMeters = lineState.distanceMeters;
+      ev.shoreLandingDistanceMeters = shoreLandingDistanceMeters;
+      ev.landingDistanceMeters = landingDistanceMeters;
+      fishForceSystem.handleFightEvent(ev);
     }
     this.#fishWasInCatchZone = inCatchZone;
-    fishForceSystem.evaluateLastDashTrigger({
-      dtMs,
-      lineDistanceMeters: lineState.distanceMeters,
-      shoreLandingDistanceMeters,
-      horizontalDistanceMeters: shoreLandingDistanceMeters,
-      landingDistanceMeters,
-    });
+    const dashIn = this.#lastDashIn;
+    dashIn.dtMs = dtMs;
+    dashIn.lineDistanceMeters = lineState.distanceMeters;
+    dashIn.shoreLandingDistanceMeters = shoreLandingDistanceMeters;
+    dashIn.horizontalDistanceMeters = shoreLandingDistanceMeters;
+    dashIn.landingDistanceMeters = landingDistanceMeters;
+    fishForceSystem.evaluateLastDashTrigger(dashIn);
 
-    const forceData = fishForceSystem.calculate({
-      dtMs,
-      fishPosition,
-      fishVelocity,
-      rodTipPosition,
-      fishCondition,
-      dragRatio: dragSystem.value,
-      input,
-      rod,
-      reel,
-      playerMaxLoadKg,
-      activeRodHoldKg,
-      lineHasReserve: hasLineReserve(lineState),
-      lineTaut: isLineTaut(lineState),
-      env,
-      fishSpeedMultiplier:
-        this.#recoveryFishSlowdownPolicy.getMotionMultiplier(
-          lineRecoveryFishSlowdown,
-        ) ?? 1,
-    });
+    const fishSpeedMultiplier =
+      this.#recoveryFishSlowdownPolicy.getMotionMultiplier(lineRecoveryFishSlowdown) ?? 1;
+    const ffIn = this.#fishForceIn;
+    ffIn.dtMs = dtMs;
+    ffIn.fishPosition = fishPosition;
+    ffIn.fishVelocity = fishVelocity;
+    ffIn.rodTipPosition = rodTipPosition;
+    ffIn.fishCondition = fishCondition;
+    ffIn.dragRatio = dragSystem.value;
+    ffIn.input = input;
+    ffIn.rod = rod;
+    ffIn.reel = reel;
+    ffIn.playerMaxLoadKg = playerMaxLoadKg;
+    ffIn.activeRodHoldKg = activeRodHoldKg;
+    ffIn.lineHasReserve = hasLineReserve(lineState);
+    ffIn.lineTaut = isLineTaut(lineState);
+    ffIn.env = env;
+    ffIn.fishSpeedMultiplier = fishSpeedMultiplier;
+    const forceData = fishForceSystem.calculate(ffIn);
     forceData.landingDistanceMeters = landingDistanceMeters;
     forceData.shoreLandingDistanceMeters = shoreLandingDistanceMeters;
     forceData.lineRecoveryFishSlowdownActive =
       !!lineRecoveryFishSlowdown?.active;
-    forceData.lineRecoveryFishSlowdownMultiplier =
-      this.#recoveryFishSlowdownPolicy.getMotionMultiplier(
-        lineRecoveryFishSlowdown,
-      ) ?? 1;
+    forceData.lineRecoveryFishSlowdownMultiplier = fishSpeedMultiplier;
     forceData.lineRecoveryFishSlowdownSource =
       lineRecoveryFishSlowdown?.source || "none";
-    const fishMotionDragContext = this.#resolveFishMotionDragContext({
+    const fishMotionDragContext = this.#resolveFishMotionDragContext(
       reel,
       dragSystem,
-      dragLimitKg: forceData.player?.effectiveDragLimitKg,
-      weakestTackleLimitKg: playerMaxLoadKg,
-    });
-    const fishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState({
-      lineState,
-      dragContext: fishMotionDragContext,
-      fishRetrieveResult: forceData,
-    });
+      forceData.player?.effectiveDragLimitKg,
+      playerMaxLoadKg,
+    );
+    const lcIn = this.#lineConstraintIn;
+    lcIn.lineState = lineState;
+    lcIn.dragContext = fishMotionDragContext;
+    lcIn.fishRetrieveResult = forceData;
+    const fishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
     const modelFishVelocity = this.#modelFishVelocityScratch;
     modelFishVelocity.x = forceData.modelFishEscapeVelocityX;
     modelFishVelocity.y = forceData.modelFishEscapeVelocityY;
@@ -148,36 +219,35 @@ export class FightFishMotionStage {
     Object.assign(previewLineConstraintState, fishMotionLineConstraintState);
     previewLineConstraintState.radialConstraintActive =
       !!fishMotionLineConstraintState.lineLengthLocked;
-    const activeProjectionFrame =
-      this.#lineConstrainedFishMotionResolver.resolve({
-        position: fishPosition,
-        rodTipPosition,
-        rawVelocity: modelFishVelocity,
-        lineConstraintState: fishMotionLineConstraintState,
-        dtSec,
-      });
-    const constrainedProjectionFrame =
-      fishMotionLineConstraintState.radialConstraintActive
-        ? activeProjectionFrame
-        : this.#lineConstrainedFishMotionPreviewResolver.resolve({
-            position: fishPosition,
-            rodTipPosition,
-            rawVelocity: modelFishVelocity,
-            lineConstraintState: previewLineConstraintState,
-            dtSec,
-          });
-    const radialMovementFrame =
-      this.#lineRadialMovementSplitter.resolveVelocity({
-        position: fishPosition,
-        rodTipPosition,
-        freeVelocity: modelFishVelocity,
-        constrainedVelocity: constrainedProjectionFrame,
-        releasedMeters: lineState.releasedMeters,
-        pixelsPerMeter:
-          this.#physicsConfig.getPixelsPerMeter() ||
-          50,
-        dtSec,
-      });
+    const apIn = this.#activeProjIn;
+    apIn.position = fishPosition;
+    apIn.rodTipPosition = rodTipPosition;
+    apIn.rawVelocity = modelFishVelocity;
+    apIn.lineConstraintState = fishMotionLineConstraintState;
+    apIn.dtSec = dtSec;
+    const activeProjectionFrame = this.#lineConstrainedFishMotionResolver.resolve(apIn);
+    let constrainedProjectionFrame;
+    if (fishMotionLineConstraintState.radialConstraintActive) {
+      constrainedProjectionFrame = activeProjectionFrame;
+    } else {
+      const ppIn = this.#previewProjIn;
+      ppIn.position = fishPosition;
+      ppIn.rodTipPosition = rodTipPosition;
+      ppIn.rawVelocity = modelFishVelocity;
+      ppIn.lineConstraintState = previewLineConstraintState;
+      ppIn.dtSec = dtSec;
+      constrainedProjectionFrame = this.#lineConstrainedFishMotionPreviewResolver.resolve(ppIn);
+    }
+    const pixelsPerMeter = this.#physicsConfig.getPixelsPerMeter() || 50;
+    const rmIn = this.#radialMoveIn;
+    rmIn.position = fishPosition;
+    rmIn.rodTipPosition = rodTipPosition;
+    rmIn.freeVelocity = modelFishVelocity;
+    rmIn.constrainedVelocity = constrainedProjectionFrame;
+    rmIn.releasedMeters = lineState.releasedMeters;
+    rmIn.pixelsPerMeter = pixelsPerMeter;
+    rmIn.dtSec = dtSec;
+    const radialMovementFrame = this.#lineRadialMovementSplitter.resolveVelocity(rmIn);
     const projectionFrame =
       radialMovementFrame.crossedReleasedRadius ||
       fishMotionLineConstraintState.radialConstraintActive
@@ -190,15 +260,15 @@ export class FightFishMotionStage {
 
     let movementFrame = null;
     if (typeof floatEntity.applyHookedFightMovement === "function") {
-      movementFrame = floatEntity.applyHookedFightMovement({
-        boundsRect: bounds,
-        dt: dtMs,
-        environment: env,
-        checkWater,
-        input,
-        pullDirection: forceData.player.pullDir,
-        targetVelocity: frameTargetVelocity,
-      });
+      const amIn = this.#applyMoveIn;
+      amIn.boundsRect = bounds;
+      amIn.dt = dtMs;
+      amIn.environment = env;
+      amIn.checkWater = checkWater;
+      amIn.input = input;
+      amIn.pullDirection = forceData.player.pullDir;
+      amIn.targetVelocity = frameTargetVelocity;
+      movementFrame = floatEntity.applyHookedFightMovement(amIn);
     } else {
       const fallbackVelocity = floatEntity.getVelocity() || fishVelocity;
       fallbackVelocity.x = frameTargetVelocity.x;
@@ -212,41 +282,33 @@ export class FightFishMotionStage {
         0,
         forceData.player.pullDir,
       );
-      movementFrame = {
-        actualSpeedPxPerSec: Math.hypot(fallbackVelocity.x, fallbackVelocity.y),
-        targetSpeedPxPerSec: Math.hypot(
-          frameTargetVelocity.x,
-          frameTargetVelocity.y,
-        ),
-        dampingApplied: true,
-        fallbackDampedUpdate: true,
-      };
+      movementFrame = this.#fallbackMovementFrame;
+      movementFrame.actualSpeedPxPerSec = Math.hypot(fallbackVelocity.x, fallbackVelocity.y);
+      movementFrame.targetSpeedPxPerSec = Math.hypot(
+        frameTargetVelocity.x,
+        frameTargetVelocity.y,
+      );
     }
 
     const constrainedFishPosition = floatEntity.getPosition();
-    const sectorMovementFrame = this.#poleSector.applyPoleFightSectorAngleMovement({
-      fromPosition: {
-        x: previousFishX,
-        y: previousFishY,
-      },
-      proposedPosition: constrainedFishPosition,
-      velocity: floatEntity.getVelocity() || fishVelocity,
-      origin: rodTipPosition,
-      limitRadiusPx: this.#poleSector.resolvePoleFightSectorLimitRadiusPx({
-        lineState,
-      }),
-      adjustVelocity: true,
-    });
+    this.#fromPosScratch.x = previousFishX;
+    this.#fromPosScratch.y = previousFishY;
+    this.#limitRadiusIn.lineState = lineState;
+    const saIn = this.#sectorAngleIn;
+    saIn.proposedPosition = constrainedFishPosition;
+    saIn.velocity = floatEntity.getVelocity() || fishVelocity;
+    saIn.origin = rodTipPosition;
+    saIn.limitRadiusPx = this.#poleSector.resolvePoleFightSectorLimitRadiusPx(this.#limitRadiusIn);
+    const sectorMovementFrame = this.#poleSector.applyPoleFightSectorAngleMovement(saIn);
     let prePlayerLineConstraint = null;
     const lineStateAfterFishMovement = lineSystem.updateDistance(
       constrainedFishPosition,
       rodTipPosition,
     );
-    const postFishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState({
-      lineState: lineStateAfterFishMovement,
-      dragContext: fishMotionDragContext,
-      fishRetrieveResult: forceData,
-    });
+    lcIn.lineState = lineStateAfterFishMovement;
+    lcIn.dragContext = fishMotionDragContext;
+    lcIn.fishRetrieveResult = forceData;
+    const postFishMotionLineConstraintState = this.#lineConstraint.resolveLineConstraintState(lcIn);
     if (postFishMotionLineConstraintState.radialConstraintActive) {
       prePlayerLineConstraint = lineSystem.constrainPosition(
         constrainedFishPosition,
@@ -303,13 +365,13 @@ export class FightFishMotionStage {
         ? "released_radius_crossed"
         : projectionFrame.projectionReason || projectionFrame.reason || "free";
     movementFrame.fishActualBlockedReason =
-      this.#resolveFishActualBlockedReason({
-        allowedVelocityX: frameTargetVelocity.x,
-        allowedVelocityY: frameTargetVelocity.y,
-        actualSpeedPxPerSec: movementFrame.actualSpeedPxPerSec,
+      this.#resolveFishActualBlockedReason(
+        frameTargetVelocity.x,
+        frameTargetVelocity.y,
+        movementFrame.actualSpeedPxPerSec,
         sectorMovementFrame,
-        lineConstraintResult: prePlayerLineConstraint,
-      });
+        prePlayerLineConstraint,
+      );
     movementFrame.lineConstraintReason =
       fishMotionLineConstraintState.reason || "none";
     movementFrame.radialConstraintActive =
@@ -336,37 +398,33 @@ export class FightFishMotionStage {
       radialMovementFrame.crossedReleasedRadius;
     forceData.fightMovementFrame = movementFrame;
     const currentFishY = Number(floatEntity.getPosition()?.y) || previousFishY;
-    const towardPlayerYSign = this.#rodStrokeTracker.resolveTowardPlayerYSign({
-      fishY: previousFishY,
-      rodTipY: rodTipPosition?.y,
-    });
-    forceData.fightYMovementFrame = {
-      ...this.#rodStrokeTracker.calculate({
-        previousFishY,
-        currentFishY,
-        pixelsPerMeter:
-          this.#physicsConfig.getPixelsPerMeter() ||
-          50,
-        towardPlayerYSign,
-      }),
-      previousFishY,
-      currentFishY,
-      towardPlayerYSign,
-    };
+    const signIn = this.#rodStrokeSignIn;
+    signIn.fishY = previousFishY;
+    signIn.rodTipY = rodTipPosition?.y;
+    const towardPlayerYSign = this.#rodStrokeTracker.resolveTowardPlayerYSign(signIn);
+    const calcIn = this.#rodStrokeCalcIn;
+    calcIn.previousFishY = previousFishY;
+    calcIn.currentFishY = currentFishY;
+    calcIn.pixelsPerMeter = pixelsPerMeter;
+    calcIn.towardPlayerYSign = towardPlayerYSign;
+    const yFrame = this.#yMovementFrame;
+    Object.assign(yFrame, this.#rodStrokeTracker.calculate(calcIn));
+    yFrame.previousFishY = previousFishY;
+    yFrame.currentFishY = currentFishY;
+    yFrame.towardPlayerYSign = towardPlayerYSign;
+    forceData.fightYMovementFrame = yFrame;
+
     const velocity = floatEntity.getVelocity() || fishVelocity;
-    return {
-      forceData,
-      velocity,
-      movementFrame,
-      lineStateBeforeFishMotion: lineState,
-      lineConstraintStateBeforeFishMotion: fishMotionLineConstraintState,
-    };
+    const result = this.#motionResult;
+    result.forceData = forceData;
+    result.velocity = velocity;
+    result.movementFrame = movementFrame;
+    result.lineStateBeforeFishMotion = lineState;
+    result.lineConstraintStateBeforeFishMotion = fishMotionLineConstraintState;
+    return result;
   }
 
-  #calculateShoreLandingDistanceMeters({
-    fishPosition,
-    bounds,
-  } = {}) {
+  #calculateShoreLandingDistanceMeters(fishPosition, bounds) {
     const pixelsPerMeter =
       this.#physicsConfig.getPixelsPerMeter() ||
       50;
@@ -376,38 +434,38 @@ export class FightFishMotionStage {
     return distancePx / Math.max(1, pixelsPerMeter);
   }
 
-  #resolveFishMotionDragContext({ reel, dragSystem, dragLimitKg, weakestTackleLimitKg } = {}) {
+  #resolveFishMotionDragContext(reel, dragSystem, dragLimitKg, weakestTackleLimitKg) {
     const hasReel = !!reel.hasReel();
     const dragSupported = hasReel && reel.hasDrag() !== false;
     const clampedDrag = Math.max(
       0,
       Math.min(1, Number(dragSystem?.value) || 0),
     );
-    const dragLocked = DragLockPolicy.isLocked({
-      dragSupported,
-      dragRatio: clampedDrag,
-      dragLimitKg,
-      weakestTackleLimitKg,
-    });
-    return {
-      clampedDrag,
-      dragLocked,
-      dragOpen:
-        dragSupported &&
-        !dragLocked &&
-        clampedDrag <= 0.000001,
-      hasReel,
-      dragSupported,
-    };
+    const lockIn = this.#dragLockIn;
+    lockIn.dragSupported = dragSupported;
+    lockIn.dragRatio = clampedDrag;
+    lockIn.dragLimitKg = dragLimitKg;
+    lockIn.weakestTackleLimitKg = weakestTackleLimitKg;
+    const dragLocked = DragLockPolicy.isLocked(lockIn);
+    const ctx = this.#dragContext;
+    ctx.clampedDrag = clampedDrag;
+    ctx.dragLocked = dragLocked;
+    ctx.dragOpen =
+      dragSupported &&
+      !dragLocked &&
+      clampedDrag <= 0.000001;
+    ctx.hasReel = hasReel;
+    ctx.dragSupported = dragSupported;
+    return ctx;
   }
 
-  #resolveFishActualBlockedReason({
-    allowedVelocityX = 0,
-    allowedVelocityY = 0,
-    actualSpeedPxPerSec = 0,
-    sectorMovementFrame = null,
-    lineConstraintResult = null,
-  } = {}) {
+  #resolveFishActualBlockedReason(
+    allowedVelocityX,
+    allowedVelocityY,
+    actualSpeedPxPerSec,
+    sectorMovementFrame,
+    lineConstraintResult,
+  ) {
     const allowedSpeed = Math.hypot(
       Number(allowedVelocityX) || 0,
       Number(allowedVelocityY) || 0,

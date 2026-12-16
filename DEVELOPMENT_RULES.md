@@ -58,6 +58,7 @@ Performance:
 - unchanged dimensions/readings must cause zero CSS layout writes, Canvas bitmap resets and subscriber updates;
 - size-observer feedback must settle: do not observe content whose size the viewport adapter itself sets; write flow footprints only when changed;
 - dispose scheduled frames, observers, media-query listeners and UI subscriptions with their owner; repeated panel openings must not multiply work;
+- hot path vs cold path (owner, 2026-12-16, TK-423): keep immutability (`Object.freeze`, spread copies, `.filter`/`.map`/`.sort`) in cold paths (shop, inventory actions, saves, config, one-off UI clicks). In hot loops (`step`, `update`, `render`), never use `Object.freeze`, `{ ...spread }` or array callbacks: create fixed-shape records once in the constructor and rewrite fields in place, using plain `for` loops;
 - no unnecessary allocations in hot loops: a call made every frame returns an existing record (written in place) or a
   number, never a new object, array, string or closure; read one value instead of building a record when only one is
   needed. The fight step and the fight render frame have measured allocation budgets (TK-421, incidents R34:

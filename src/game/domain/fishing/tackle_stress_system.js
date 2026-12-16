@@ -32,6 +32,33 @@ export class TackleStressSystem {
   #weakestLimitResolver;
   #stressDiagnostics = {};
   #selectedFailureComponent = null;
+  // Spec 192: producer-owned step records and scratch objects, rewritten in place each step.
+  #emptyObject = Object.freeze({});
+  #defaultTieBreakPriority = Object.freeze(["leader", "line", "hook", "rod", "reel"]);
+  #stressConfigScratch = {
+    enabled: true,
+    stress: { capacity: 1.0, baseGainPerSecond: 0.45, recoveryPerSecond: 0.35, minStressToRoll: 0.01 },
+    failureRoll: { intervalMs: 500, chanceScale: 1.0 },
+    failureSelection: { tieBreakPriority: null },
+  };
+  #accumulatorIn = { effectiveTensionKg: 0, mainTackleLimitKg: 1, dtSec: 0, config: null, rng: null };
+  #failureSelectorIn = {
+    leaderMaxLoadKg: Infinity,
+    lineMaxLoadKg: 8,
+    hookMaxLoadKg: Infinity,
+    rodMaxLoadKg: 8,
+    reelMaxLoadKg: Infinity,
+    tieBreakPriority: null,
+  };
+  #frameResultRecord = {
+    failed: false,
+    component: null,
+    result: null,
+    stressRatio: 0,
+    failureChance: 0,
+    failureSource: null,
+    guaranteedFailure: false,
+  };
 
   constructor({ rod, reel, lineSystem, hook = null, leader = null, config, rng = null, devFlags, weakestLimitResolver = null }) {
     // DEV flag port: production composes InactiveDevFlags.
@@ -99,13 +126,13 @@ export class TackleStressSystem {
     this.#selectedFailureComponent = this.#selectFailureComponent();
 
     if (stressConfig.enabled !== false) {
-      const stressFrame = this.#accumulator.update({
-        effectiveTensionKg: this.#effectiveTensionKg,
-        mainTackleLimitKg: this.getEffectiveMaxTackleLoadKg(),
-        dtSec: dt,
-        config: stressConfig,
-        rng: this.#rng,
-      });
+      const accIn = this.#accumulatorIn;
+      accIn.effectiveTensionKg = this.#effectiveTensionKg;
+      accIn.mainTackleLimitKg = this.getEffectiveMaxTackleLoadKg();
+      accIn.dtSec = dt;
+      accIn.config = stressConfig;
+      accIn.rng = this.#rng;
+      const stressFrame = this.#accumulator.update(accIn);
       this.#stressDiagnostics = stressFrame;
       this.#lastBreakProgress = stressFrame.stressRatio || 0;
       if (stressFrame.failureTriggered) {
@@ -331,20 +358,20 @@ export class TackleStressSystem {
   }
 
   #frameResult() {
-    return {
-      failed: this.#isBroken,
-      component: this.#breakInfo?.failureComponent || this.#breakReason || null,
-      result: this.#breakInfo?.result || null,
-      stressRatio: this.getStressRatio(),
-      failureChance: this.#stressDiagnostics?.failureChance || 0,
-      failureSource: this.#breakInfo?.failureSource ||
-        this.#stressDiagnostics?.failureSource ||
-        null,
-      guaranteedFailure: !!(
-        this.#breakInfo?.guaranteed ||
-        this.#stressDiagnostics?.guaranteedFailure
-      ),
-    };
+    const out = this.#frameResultRecord;
+    out.failed = this.#isBroken;
+    out.component = this.#breakInfo?.failureComponent || this.#breakReason || null;
+    out.result = this.#breakInfo?.result || null;
+    out.stressRatio = this.getStressRatio();
+    out.failureChance = this.#stressDiagnostics?.failureChance || 0;
+    out.failureSource = this.#breakInfo?.failureSource ||
+      this.#stressDiagnostics?.failureSource ||
+      null;
+    out.guaranteedFailure = !!(
+      this.#breakInfo?.guaranteed ||
+      this.#stressDiagnostics?.guaranteedFailure
+    );
+    return out;
   }
 
   #isBreakPrevented(reason) {
@@ -357,14 +384,14 @@ export class TackleStressSystem {
 
   #selectFailureComponent() {
     const stressConfig = this.#resolveTackleStressConfig(this.#config);
-    return this.#failureSelector.select({
-      leaderMaxLoadKg: this.getEffectiveLeaderMaxLoadKg(),
-      lineMaxLoadKg: this.getEffectiveLineSystemMaxLoadKg(),
-      hookMaxLoadKg: this.getEffectiveHookMaxLoadKg(),
-      rodMaxLoadKg: this.getEffectiveRodMaxLoadKg(),
-      reelMaxLoadKg: this.getEffectiveReelMaxLoadKg(),
-      tieBreakPriority: stressConfig.failureSelection?.tieBreakPriority,
-    });
+    const fsIn = this.#failureSelectorIn;
+    fsIn.leaderMaxLoadKg = this.getEffectiveLeaderMaxLoadKg();
+    fsIn.lineMaxLoadKg = this.getEffectiveLineSystemMaxLoadKg();
+    fsIn.hookMaxLoadKg = this.getEffectiveHookMaxLoadKg();
+    fsIn.rodMaxLoadKg = this.getEffectiveRodMaxLoadKg();
+    fsIn.reelMaxLoadKg = this.getEffectiveReelMaxLoadKg();
+    fsIn.tieBreakPriority = stressConfig.failureSelection?.tieBreakPriority;
+    return this.#failureSelector.select(fsIn);
   }
 
   #createBreakInfo({ selected, guaranteed, stressFrame }) {
@@ -402,26 +429,21 @@ export class TackleStressSystem {
   }
 
   #resolveTackleStressConfig(tensionConfig) {
-    const raw = tensionConfig?.tackleStress || {};
-    return {
-      enabled: raw.enabled !== false,
-      stress: {
-        capacity: 1.0,
-        baseGainPerSecond: 0.45,
-        recoveryPerSecond: 0.35,
-        minStressToRoll: 0.01,
-        ...(raw.stress || {}),
-      },
-      failureRoll: {
-        intervalMs: 500,
-        chanceScale: 1.0,
-        ...(raw.failureRoll || {}),
-      },
-      failureSelection: {
-        tieBreakPriority: ["leader", "line", "hook", "rod", "reel"],
-        ...(raw.failureSelection || {}),
-      },
-    };
+    const raw = tensionConfig?.tackleStress || this.#emptyObject;
+    const rawStress = raw.stress || this.#emptyObject;
+    const rawRoll = raw.failureRoll || this.#emptyObject;
+    const rawSel = raw.failureSelection || this.#emptyObject;
+    const out = this.#stressConfigScratch;
+    out.enabled = raw.enabled !== false;
+    out.stress.capacity = rawStress.capacity ?? 1.0;
+    out.stress.baseGainPerSecond = rawStress.baseGainPerSecond ?? 0.45;
+    out.stress.recoveryPerSecond = rawStress.recoveryPerSecond ?? 0.35;
+    out.stress.minStressToRoll = rawStress.minStressToRoll ?? 0.01;
+    out.failureRoll.intervalMs = rawRoll.intervalMs ?? 500;
+    out.failureRoll.chanceScale = rawRoll.chanceScale ?? 1.0;
+    out.failureSelection.tieBreakPriority =
+      rawSel.tieBreakPriority ?? this.#defaultTieBreakPriority;
+    return out;
   }
 
   #stressDiagnosticsDefaults(stressConfig) {
