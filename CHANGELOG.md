@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.110 - HUD: enlarge gas mask icon inside circle with minimal padding (TK-427.3)
+
+- Expanded the `gas-mask` symbol in `assets/ui/inventory-sections.svg` to fill its 24×24 viewBox and enlarged `.hud-indicator--gas-mask .hud-indicator__icon` to `86%` in `hud-indicator.css` so the icon sits tightly in the HUD circle with minimal padding.
+
 ## v0.52.109 - HUD: remove crack lines overlay from gas mask indicator (TK-427.2)
 
 - Removed the crack SVG overlay (`.hud-indicator__cracks` / `.hud-indicator__crack` / `--cracks-*`) from `GasMaskHudIndicator` and `hud-indicator.css` so the minimalist gas mask icon stays clean; cracks will be implemented later as a fullscreen first-person glass overlay (domain `gasMaskCrackStage` preserved). Broken masks (0 %) keep the danger border via `.hud-indicator--broken`.
@@ -39,9 +43,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.101 - Fight: a third less garbage per step (spec 192 stage A, TK-422)
 
 - A fight step now allocates about a third less memory (about 85 KB instead of 130 KB): the fish's stamina frame, the weakest tackle part and the fish's forces reuse their records instead of building new ones every step. This should mean fewer garbage-collection pauses in a fight. The fight plays exactly as before.
-
-## v0.52.100 - Checks: allocation budgets for the fight (TK-421)
-
-- The checks now measure how much memory a fight step and a fight frame of the HUD allocate and fail when new per-frame objects appear, naming where they are made. Today a fight step allocates about 130 KB (to be reduced later), a fight HUD frame about 1.9 KB.
-- The checks use the same cached fight settings as the game, and the game no longer has a second, uncached copy of them. The game plays exactly as before.
-- Correction to v0.52.99: the hook escape did not build a new object every frame in the game — the settings were already reused; only the checks built them anew.

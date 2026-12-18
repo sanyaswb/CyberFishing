@@ -141,8 +141,9 @@
   transform: translateX(50%);
 }
 .hud-indicator__count[hidden] { display: none; }
-/* Spec 185 D6 (TK-384, TK-427.2): the gas mask's indicator — its condition as the level fill, danger outline when
-   broken (0 %), faded while it does not protect. Cracks belong to the future fullscreen first-person glass overlay. */
+/* Spec 185 D6 (TK-384, TK-427.2, TK-427.3): the gas mask's indicator — fills the circle with minimal padding, condition
+   as the level fill, danger outline when broken (0 %), faded while it does not protect. */
+.hud-indicator--gas-mask .hud-indicator__icon { width: 86%; height: 86%; }
 .hud-indicator--broken { border-color: var(--ui-danger); }
 .hud-indicator--unprotected .hud-indicator__icon { opacity: 0.45; }
 /* TK-380 (DEV God mode): a hold armed a timed status's removal — a cross over the circle's middle; the next tap removes. */

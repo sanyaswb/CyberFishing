@@ -1,6 +1,7 @@
 // Release notes, newest first (unshift with every patch). DEV only: no production code reads them, and in the start's
 // bundle they cost 13 KB gzip (spec 160). dev.html publishes them with the version: window.CYBER_FISHING_PROJECT_VERSION.notes.
 export const PROJECT_RELEASE_NOTES = Object.freeze([
+  "TK-427.3: enlarged the gas-mask symbol in assets/ui/inventory-sections.svg to fill its 24x24 viewBox and sized .hud-indicator--gas-mask .hud-indicator__icon to 86% for minimal circular padding.",
   "TK-427.2: removed the crack SVG overlay from GasMaskHudIndicator and hud-indicator.css (kept --broken danger outline at 0 % and domain gasMaskCrackStage for the future fullscreen first-person glass overlay).",
   "TK-427.1: updated the gas-mask HUD indicator SVG symbol in assets/ui/inventory-sections.svg to the owner-approved sculpted variant 3 (tilted oval lenses, large central valve, compact side filters, no straps).",
   "TK-427: redrew the gas-mask HUD indicator symbol in assets/ui/inventory-sections.svg as a clean minimalist twin-filter outline silhouette without straps.",
