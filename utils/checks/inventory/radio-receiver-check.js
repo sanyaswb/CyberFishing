@@ -674,12 +674,16 @@ async function stageTwo() {
     JSON.stringify([false, "1", "level-100", "Протигаз: стан 100 %, захищає"]), "worn: the full condition, protecting");
     Object.assign(reading, { condition: 55, stage: gasMaskCrackStage(55, thresholds) });
     notify();
-    assert.ok(maskButton.classList.contains("hud-indicator--cracks-2") && maskFill.style.getPropertyValue("--hud-indicator-level") === "0.55",
-      "55 %: the second stage of cracks, the fill at 55 %");
+    assert.ok(!maskButton.children.some((child) => child.className === "hud-indicator__cracks") &&
+      !maskButton.classList.contains("hud-indicator--cracks-2") &&
+      !maskButton.classList.contains("hud-indicator--broken") &&
+      maskFill.style.getPropertyValue("--hud-indicator-level") === "0.55",
+      "TK-427.2: 55 % updates the fill at 55 % with no crack overlay on the HUD icon");
     Object.assign(reading, { condition: 0, stage: gasMaskCrackStage(0, thresholds), protecting: false });
     notify();
-    assert.ok(maskButton.classList.contains("hud-indicator--cracks-5") && !maskButton.classList.contains("hud-indicator--cracks-2") &&
-      maskButton.classList.contains("hud-indicator--unprotected"), "0 %: cracked through and faded");
+    assert.ok(maskButton.classList.contains("hud-indicator--broken") &&
+      !maskButton.classList.contains("hud-indicator--cracks-5") &&
+      maskButton.classList.contains("hud-indicator--unprotected"), "0 %: broken outline and faded without crack lines");
     const maskSnapshot = () => JSON.stringify([maskButton.className, maskFill.style.getPropertyValue("--hud-indicator-level"),
       maskButton.getAttribute("aria-label")]);
     const settled = maskSnapshot();
@@ -712,11 +716,8 @@ async function stageTwo() {
     }
     assert(/\.hud-indicator__fill \{[^}]*transform-origin: 50% 100%;/u.test(css), "the fill drains from the top down");
     assert(/\.hud-indicator--debuff \{[^}]*border-color: var\(--ui-danger\);/u.test(css), "a debuff has the danger outline");
-    for (let stage = 1; stage <= 4; stage += 1) {
-      assert.ok(css.includes(`.hud-indicator--cracks-${stage} .hud-indicator__crack:nth-child(-n+${stage})`),
-        `TK-384: the stage ${stage} shows its first ${stage} cracks`);
-    }
-    assert.ok(/\.hud-indicator--cracks-5 \.hud-indicator__crack \{ stroke-width: 2\.6; \}/u.test(css), "the last stage is thicker");
+    assert(/\.hud-indicator--broken \{[^}]*border-color: var\(--ui-danger\);/u.test(css), "TK-427.2: broken gas mask keeps the danger outline");
+    assert(!css.includes(".hud-indicator__crack"), "TK-427.2: no crack overlay CSS on the HUD indicator");
   }
 
   // TK-152: power button blocked when no battery / empty battery

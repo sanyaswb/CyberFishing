@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.109 - HUD: remove crack lines overlay from gas mask indicator (TK-427.2)
+
+- Removed the crack SVG overlay (`.hud-indicator__cracks` / `.hud-indicator__crack` / `--cracks-*`) from `GasMaskHudIndicator` and `hud-indicator.css` so the minimalist gas mask icon stays clean; cracks will be implemented later as a fullscreen first-person glass overlay (domain `gasMaskCrackStage` preserved). Broken masks (0 %) keep the danger border via `.hud-indicator--broken`.
+
 ## v0.52.108 - HUD: sculpted minimalist gas mask SVG icon (variant 3, TK-427.1)
 
 - Updated the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` to the owner-approved variant 3: smooth dome, tilted oval lenses, prominent central round valve and two compact side filter canisters, with no straps.
@@ -41,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 - The checks now measure how much memory a fight step and a fight frame of the HUD allocate and fail when new per-frame objects appear, naming where they are made. Today a fight step allocates about 130 KB (to be reduced later), a fight HUD frame about 1.9 KB.
 - The checks use the same cached fight settings as the game, and the game no longer has a second, uncached copy of them. The game plays exactly as before.
 - Correction to v0.52.99: the hook escape did not build a new object every frame in the game — the settings were already reused; only the checks built them anew.
-
-## v0.52.99 - Review before the push: the hook escape reads its settings once per roll (TK-420.1)
-
-- The hook escape reads only its check interval every fight frame and its full settings once per roll. The game plays exactly as before. (Corrected in v0.52.100: the game already reused those settings between frames; only the checks built them anew.)

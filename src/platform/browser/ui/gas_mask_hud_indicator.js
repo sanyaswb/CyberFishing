@@ -1,23 +1,13 @@
 import { UiEventShield } from "../dom/ui_event_shield.js";
 
-const SVG = "http://www.w3.org/2000/svg";
 const COUNTER_MS = 1000;
-// Five cracks in the circle's 40 × 40 box, from the rim inward; stage N shows the first N (the 5th runs across it).
-const CRACKS = Object.freeze([
-  "M8 9 L14 14 L13 19",
-  "M33 8 L27 14 L29 19 L25 22",
-  "M5 27 L12 24 L17 27",
-  "M35 30 L28 26 L25 30 L21 28",
-  "M20 2 L19 10 L22 15 L18 21 L21 28 L19 38",
-]);
 
-// Spec 185 D6 (TK-384, owner: «поки це буде просто індикатор іконка протигаза аналогічно до горілки»): the gas mask's
-// round indicator in the HUD column, after the radio — shown while a gas mask is worn. Its fill is the mask's condition
-// (the level from the bottom, the degradation colour), the cracks of its stage lie over it (80 / 60 / 40 / 20 / 0 %, the
-// last ones thicker), and it fades when the mask does not protect (no filter with time left, or cracked). A tap shows
-// the filters' time left (m:ss), rewritten once a second while open. The DOM is written only on change: on the
+// Spec 185 D6 (TK-384, TK-427.2): the gas mask's round indicator in the HUD column, after the radio — shown while a gas
+// mask is worn. Its fill is the mask's condition (the level from the bottom, the degradation colour), it fades when the
+// mask does not protect (no filter with time left, or broken), and gets the danger outline at 0 % (--broken). A tap
+// shows the filters' time left (m:ss), rewritten once a second while open. The DOM is written only on change: on the
 // inventory's events (the condition is written every few seconds, a filter changes) and by the open counter's timer.
-// A Spine effect of the cracked glass replaces the cracks later (owner).
+// Cracks belong to the future fullscreen first-person glass overlay, not this HUD icon (owner, TK-427.2).
 export class GasMaskHudIndicator {
   #button;
   #fill;
@@ -30,7 +20,7 @@ export class GasMaskHudIndicator {
   #counterTimer = null;
   #counting = false;
   #shown = null;
-  #stage = null;
+  #broken = null;
   #level = null;
   #protecting = null;
   #title = null;
@@ -53,22 +43,12 @@ export class GasMaskHudIndicator {
     const fill = documentRef.createElement("span");
     fill.className = "hud-indicator__fill hud-indicator__fill--level";
     const icon = icons.create("gas-mask", "hud-indicator__icon");
-    const cracks = documentRef.createElementNS(SVG, "svg");
-    cracks.setAttribute("viewBox", "0 0 40 40");
-    cracks.setAttribute("aria-hidden", "true");
-    cracks.setAttribute("class", "hud-indicator__cracks");
-    for (const d of CRACKS) {
-      const crack = documentRef.createElementNS(SVG, "path");
-      crack.setAttribute("class", "hud-indicator__crack");
-      crack.setAttribute("d", d);
-      cracks.append(crack);
-    }
     const count = documentRef.createElement("span");
     count.className = "hud-indicator__count";
     count.hidden = true;
     button.append(fill);
     if (icon) button.append(icon);
-    button.append(cracks, count);
+    button.append(count);
     button.addEventListener("click", () => this.#toggleCounter());
     mountNode.appendChild(button);
     this.#button = button;
@@ -87,12 +67,12 @@ export class GasMaskHudIndicator {
       if (!reading.worn) this.#stopCounter();
     }
     if (!reading.worn) return;
-    if (reading.stage !== this.#stage) {
-      if (this.#stage) this.#button.classList.remove(`hud-indicator--cracks-${this.#stage}`);
-      if (reading.stage) this.#button.classList.add(`hud-indicator--cracks-${reading.stage}`);
-      this.#stage = reading.stage;
-    }
     const level = Math.round(reading.condition);
+    const broken = level <= 0;
+    if (broken !== this.#broken) {
+      this.#broken = broken;
+      this.#button.classList.toggle("hud-indicator--broken", broken);
+    }
     if (level !== this.#level) {
       this.#level = level;
       this.#fill.style.setProperty("--hud-indicator-level", String(level / 100));
