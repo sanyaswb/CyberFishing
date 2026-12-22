@@ -76,9 +76,10 @@ export const DEVELOPMENT_PLAYER_START = Object.freeze({
     // Spec 184 Q1, Q2 (owner): «тільки в dev режимі 10 горілок, і 1 протигаз».
     { instanceId: "uuid-vodka", itemId: "vodka_bottle", quantity: 10 },
     { instanceId: "uuid-gas-mask", itemId: "gas_mask_basic", quantity: 1 },
-    // Spec 185 D10 (TK-381): two of each filter (a filter keeps its own time left once used).
+    // Spec 185 D10 (TK-381) & Spec 193 D4 (TK-429): two of each of the three filter tiers.
     { instanceId: "uuid-gas-filter-coal", itemId: "gas_filter_coal", quantity: 2 },
     { instanceId: "uuid-gas-filter-ash", itemId: "gas_filter_ash", quantity: 2 },
+    { instanceId: "uuid-gas-filter-titan", itemId: "gas_filter_titan", quantity: 2 },
   ],
 
   oneTimeGrants: [
@@ -86,5 +87,6 @@ export const DEVELOPMENT_PLAYER_START = Object.freeze({
     { id: "spec184-dev-gas-mask", itemId: "gas_mask_basic", quantity: 1 },
     { id: "spec185-dev-gas-filter-coal", itemId: "gas_filter_coal", quantity: 2 },
     { id: "spec185-dev-gas-filter-ash", itemId: "gas_filter_ash", quantity: 2 },
+    { id: "spec193-dev-gas-filter-titan", itemId: "gas_filter_titan", quantity: 2 },
   ],
 });

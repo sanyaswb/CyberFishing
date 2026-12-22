@@ -1851,13 +1851,17 @@ const step = (model, seconds, clock = null, dt = 0.1) => {
   // Spec 185 (TK-382): the gas mask protects through its filters; their time is a battery-like charge spent by the real
   // DevicePowerService over an inventory double with its contract (readBattery / drainBattery by instance id).
   const charges = new Map();
+  const capacities = new Map();
   const power = new DevicePowerService({ config: () => CONFIG.power, batteries: {
     attachedBattery: () => null,
-    readBattery: (id) => (charges.has(id) ? { percent: charges.get(id), capacityUnits: 180 } : null),
-    drainBattery: (id, units) => { charges.set(id, Math.max(0, charges.get(id) - units / 180 * 100));
-      return { percent: charges.get(id), capacityUnits: 180 }; } } });
+    readBattery: (id) => (charges.has(id) ? { percent: charges.get(id), capacityUnits: capacities.get(id) ?? 180 } : null),
+    drainBattery: (id, units) => {
+      const cap = capacities.get(id) ?? 180;
+      charges.set(id, Math.max(0, charges.get(id) - units / cap * 100));
+      return { percent: charges.get(id), capacityUnits: cap };
+    } } });
   const filterStats = { capacityUnits: 180, radiationResistance: 0.5, emissionResistance: 1 };
-  const filter = (instanceId, percent = 100) => { charges.set(instanceId, percent); return { instanceId, effectiveStats: filterStats }; };
+  const filter = (instanceId, percent = 100) => { charges.set(instanceId, percent); capacities.set(instanceId, 180); return { instanceId, effectiveStats: filterStats }; };
   // The inventory's wear port as PlayerInventory keeps it: the written condition is what the next equipment model reads.
   const wearWrites = [];
   const maskInventory = { wearItem: (id, points) => { wearWrites.push(points);
@@ -2016,6 +2020,38 @@ const step = (model, seconds, clock = null, dt = 0.1) => {
   masked([filter("e", 0.1), null]);
   runMask(1, true);
   assert.equal(gasMask.problem(), "noFilter", "the last filter ran out: the mask needs a filter");
+
+  // Spec 193 D4 (TK-429): three filter tiers (180/300/480 s, 50/70/90 % rad resistance, green/blue/purple frames);
+  // active filter picks fewest remaining seconds (not percent), and protection uses the strongest live filter.
+  const coalDef = ITEM_DB.gasFilters.gas_filter_coal;
+  const ashDef = ITEM_DB.gasFilters.gas_filter_ash;
+  const titanDef = ITEM_DB.gasFilters.gas_filter_titan;
+  assert.deepEqual(
+    [coalDef, ashDef, titanDef].map((item) => [item.rarityProfile.tier, item.gameplayStats.capacityUnits, item.gameplayStats.radiationResistance]),
+    [[2, 180, 0.5], [3, 300, 0.7], [4, 480, 0.9]],
+    "spec 193: green(2)/blue(3)/purple(4) filter tiers with 180/300/480 s and 50/70/90 % radiation resistance",
+  );
+  const typedFilter = (id, def, percent) => {
+    charges.set(id, percent);
+    capacities.set(id, def.gameplayStats.capacityUnits);
+    return { instanceId: id, effectiveStats: { ...def.gameplayStats } };
+  };
+  // Epic titan at 50 % (240 s left) + full green coal at 100 % (180 s left): coal drains first (180 < 240)
+  // while titan supplies the 90 % radiation resistance (grain share 0.1).
+  const mixCoal = typedFilter("mix-coal", coalDef, 100);
+  const mixTitan = typedFilter("mix-titan", titanDef, 50);
+  masked([mixCoal, mixTitan]);
+  assert.equal(Math.round(gasMask.read().filterSec), 420, "HUD filterSec sums all equipped filter capacities");
+  assert.equal(gasMask.activeFilterId, "mix-coal", "spec 193: fewest remaining seconds (180 s) drains before 50 % titan (240 s)");
+  assert.ok(Math.abs(statuses.modifier("radiation", "grain") - 0.1) < 1e-6, "spec 193: strongest live filter (titan 90 %) supplies protection");
+  // When epic filter has less time left and runs out, protection seamlessly steps down to the remaining blue filter (70 % -> 0.3).
+  const shortTitan = typedFilter("short-titan", titanDef, 1 / 480 * 100);
+  const fullAsh = typedFilter("full-ash", ashDef, 100);
+  masked([shortTitan, fullAsh]);
+  assert.ok(Math.abs(statuses.modifier("radiation", "grain") - 0.1) < 1e-6, "titan active: 90 % resistance");
+  runMask(2, true);
+  assert.equal(gasMask.activeFilterId, "full-ash", "after short titan expires, ash takes over");
+  assert.ok(Math.abs(statuses.modifier("radiation", "grain") - 0.3) < 1e-6, "protection steps down to ash's 70 % resistance");
 
   // Spec 185 D5 (TK-383, owner: «Якість протигазу 3 … стан з 100% до 0 падає приблизно за 5хв»): the mask wears only while
   // it filters, by its authored quality; written every wearWriteEverySec and at once when it cracks; a cracked mask

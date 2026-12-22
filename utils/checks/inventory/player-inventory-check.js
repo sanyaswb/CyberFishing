@@ -441,7 +441,9 @@ function checkDrinkUse() {
   assert.equal(JSON.stringify(inventory.getEquipped().gasMaskFilters.map((filter) => filter?.itemId)),
     JSON.stringify(["gas_filter_coal", "gas_filter_ash"]), "the equipment read model lists the mask's filters by cell");
   assert.equal(JSON.stringify(inventory.getEquipped().gasMaskFilters.map((filter) => filter.effectiveStats.capacityUnits)),
-    JSON.stringify([180, 180]), "each filter: 180 s");
+    JSON.stringify([180, 300]), "coal 180 s, ash 300 s (spec 193)");
+  const titanGrant = inventory.grantCatalogItem("gas_filter_titan");
+  assert.equal(titanGrant.success, true, "the DEV shop grants the epic 3rd filter");
   const granted = inventory.grantCatalogItem("vodka_bottle");
   assert.equal(granted.success, true, "the DEV shop can grant the vodka");
   const bottleId = granted.instanceId;

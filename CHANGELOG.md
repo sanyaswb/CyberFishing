@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.112 - Gas mask filters: 3 rarity tiers, differentiated stats and strongest-filter protection (spec 193 stage B, TK-429)
+
+- Added the 3rd gas-mask filter (`gas_filter_titan`) and gave all three filters green/blue/purple rarity frames (`tier` 2/3/4 on `maxTier` 5), WebP icons, and differentiated stats: 3 min / −50 % rad (`gas_filter_coal`), 5 min / −70 % rad (`gas_filter_ash`), 8 min / −90 % rad (`gas_filter_titan`), with live remaining seconds and resistance stats in the editor and DEV grants/shop.
+- Updated `GasMaskProtection` to drain the live filter with the fewest remaining seconds (instead of percent) while applying the strongest protection among all equipped live filters (G-159).
+
 ## v0.52.111 - Assets & Smart Loader: gas mask Spine (-l/-h), WebP filter icons, SVG empty slot (spec 193 stage A, TK-428)
 
 - Converted the three gas-mask filter icons to WebP (~52–88 KB, masters archived in `asset-sources/`), extracted upright `gas-mask--1.webp` from `gasmask--1-h.atlas`, and switched the empty gas-mask equipment slot to the new `#gas-mask` sprite symbol (old `gas-mask.svg` archived).
@@ -40,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.103 - Fight: ~90 % less garbage per step, down to ~12–16 KB (spec 192 stage C, TK-424)
 
 - Completed spec 192: a fight step now allocates ~12.4–15.6 KB instead of ~129–139 KB (−89 %): the remaining stamina/endurance calculators, reel recovery, line constraints, failure selector, tension calculator, input composer, fish behavior, water entity and fight/catch/force services all reuse their records with zero per-step JS object allocations (what remains is V8 float64 HeapNumber boxing across ~45 modules). The fight plays exactly as before.
-
-## v0.52.102 - Fight: 60 % less garbage per step, down to ~35 KB (spec 192 stage B, TK-423)
-
-- A fight step now allocates ~33–36 KB instead of ~82–91 KB (−74 % since start of spec 192): the pipeline orchestrator, line system, pole sector, fish/rod motion, rod pull/control, retrieve, drag, pressure/fatigue and tackle stress reuse their records instead of building new objects and closures every step. The fight plays exactly as before.

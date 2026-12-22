@@ -93,7 +93,7 @@ export class InventoryItemTreeViewFactory {
     const charge = this.#createDeviceCharge(view);
     if (charge) {
       view.charge = charge;
-      if (view.itemType === "battery" && view.displayStats) {
+      if ((view.itemType === "battery" || view.itemType === "gas_filter") && view.displayStats) {
         const capacityUnits = Number(view.effectiveStats?.capacityUnits);
         if (capacityUnits > 0) {
           const remaining = Math.round(capacityUnits * (charge.percent / 100));

@@ -322,9 +322,12 @@ assert(resourceMetersCss.includes("prefers-reduced-motion"), "resource-meters.cs
   const { InventoryItemSnapshotMapper } = runtime.importModule(
     "src/game/application/inventory/persistence/inventory_item_snapshot_mapper.js");
   const coal = ITEM_DB.gasFilters.gas_filter_coal;
-  assert.equal(JSON.stringify([coal.gameplayStats.capacityUnits, coal.progressionProfile.groupId,
-    ITEM_PROGRESSION_CONFIG.groups["protection.gas_filter"].charge.instanceStatePath]),
-  JSON.stringify([180, "protection.gas_filter", "chargeState.percent"]), "a filter: 180 s as the charge of its group");
+  const ash = ITEM_DB.gasFilters.gas_filter_ash;
+  const titan = ITEM_DB.gasFilters.gas_filter_titan;
+  assert.equal(JSON.stringify([coal.gameplayStats.capacityUnits, ash.gameplayStats.capacityUnits, titan.gameplayStats.capacityUnits,
+    coal.progressionProfile.groupId, ITEM_PROGRESSION_CONFIG.groups["protection.gas_filter"].charge.instanceStatePath]),
+  JSON.stringify([180, 300, 480, "protection.gas_filter", "chargeState.percent"]),
+  "three filter tiers: 180 / 300 / 480 s as the charge of protection.gas_filter");
   const repository = new FlatInventoryItemRepository({ items: [
     { instanceId: "mask", itemId: "gas_mask_basic", quantity: 1, location: InventoryItemLocation.inventory() },
     { instanceId: "f-1", itemId: "gas_filter_coal", quantity: 1, location: InventoryItemLocation.attached("mask", "filter", 0) },
@@ -350,10 +353,10 @@ assert(resourceMetersCss.includes("prefers-reduced-motion"), "resource-meters.cs
   seconds(10, false);
   assert.equal(filterWrites, 0, "owner Q2: nothing is spent while the mask does not filter");
   seconds(30, true);
-  assert.equal(gasMask.activeFilterId, "f-2", "owner Q1: the half-spent filter first");
-  near(repository.get("f-2").chargeState.percent, 50 - 30 / 180 * 100, 5 / 180 * 100 + 0.01, "its time is written every 5 s");
+  assert.equal(gasMask.activeFilterId, "f-2", "owner Q1 / spec 193: 150 s (ash 50%) < 180 s (coal 100%), so ash drains first");
+  near(repository.get("f-2").chargeState.percent, 50 - 30 / 300 * 100, 5 / 300 * 100 + 0.01, "its time is written every 5 s");
   assert.equal(repository.get("f-1").chargeState, undefined, "the waiting filter stays full");
-  seconds(61, true);
+  seconds(121, true);
   assert.equal(repository.get("f-2").chargeState.percent, 0, "the spent filter is written at 0 at once");
   assert.equal(gasMask.activeFilterId, "f-1", "and the other one takes over");
   assert.ok(held.at(-1) === true && gasMask.protection === 1, "with no gap in the protection");

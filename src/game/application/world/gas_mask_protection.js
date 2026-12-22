@@ -85,11 +85,9 @@ export class GasMaskProtection {
       this.#power.consume(use);
       this.#wear(mask, dt, settings);
     }
-    if (active) {
-      this.#emission = clampUnit(finiteOr(active.effectiveStats?.emissionResistance, 1));
-      this.#radiation = clampUnit(finiteOr(active.effectiveStats?.radiationResistance, 0.5));
-    }
-    const protecting = Boolean(active) && this.#percent(active) > 0;
+    // Spec 193 D4: when two different live filters are equipped, the stronger one's protection applies while the one
+    // with fewer remaining seconds drains first; when no live filter remains, the last protection fades out cleanly.
+    const protecting = working && this.#syncStrongestProtection();
     const fadeSec = Math.max(0, finiteOr(settings?.breakFadeSec, 10));
     const next = protecting ? 1 : fadeSec > 0 ? Math.max(0, this.#protection - dt / (fadeSec * 1000)) : 0;
     this.#apply(next);
@@ -166,21 +164,43 @@ export class GasMaskProtection {
     return this.#getEquipped()?.gasMask || null;
   }
 
-  // Owner Q1: of the filters with time left, the one with the least.
+  // Owner Q1 / spec 193 D4: of the filters with time left, the one with the fewest remaining seconds filters first.
   #activeFilter() {
     const filters = this.#getEquipped()?.gasMaskFilters ?? NO_FILTERS;
     let active = null;
-    let least = Infinity;
+    let leastSec = Infinity;
     for (let index = 0; index < filters.length; index += 1) {
       const filter = filters[index];
       if (!filter) continue;
-      const percent = this.#percent(filter);
-      if (percent > 0 && percent < least) {
-        least = percent;
+      const sec = this.secondsLeft(filter);
+      if (sec > 0 && sec < leastSec) {
+        leastSec = sec;
         active = filter;
       }
     }
     return active;
+  }
+
+  // Spec 193 D4: reads the highest resistance among all live filters without allocations; returns true if any is live.
+  #syncStrongestProtection() {
+    const filters = this.#getEquipped()?.gasMaskFilters ?? NO_FILTERS;
+    let hasLive = false;
+    let maxEmission = 0;
+    let maxRadiation = 0;
+    for (let index = 0; index < filters.length; index += 1) {
+      const filter = filters[index];
+      if (!filter || this.secondsLeft(filter) <= 0) continue;
+      hasLive = true;
+      const emission = clampUnit(finiteOr(filter.effectiveStats?.emissionResistance, 1));
+      const radiation = clampUnit(finiteOr(filter.effectiveStats?.radiationResistance, 0.5));
+      if (emission > maxEmission) maxEmission = emission;
+      if (radiation > maxRadiation) maxRadiation = radiation;
+    }
+    if (hasLive) {
+      this.#emission = maxEmission;
+      this.#radiation = maxRadiation;
+    }
+    return hasLive;
   }
 
   // The filter's reading with its pending units, spending nothing (TK-382.1: no request object per call).

@@ -64,7 +64,11 @@ export class DisplayStatsResolver {
         descriptor.map && Object.prototype.hasOwnProperty.call(descriptor.map, value)
           ? descriptor.map[value]
           : value;
-      const formatted = this.#formatScalar(mappedValue, descriptor.decimals);
+      const scaledValue =
+        typeof descriptor.scale === "number" && typeof mappedValue === "number"
+          ? mappedValue * descriptor.scale
+          : mappedValue;
+      const formatted = this.#formatScalar(scaledValue, descriptor.decimals);
       return {
         label,
         value: this.#joinSuffix(formatted, descriptor.suffix || ""),

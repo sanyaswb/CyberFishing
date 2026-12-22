@@ -10,25 +10,28 @@
  * rarityProfile призначається дизайнером і не виводиться з gameplayStats.
  */
 
-// Spec 185 D1 (TK-381): a gas mask filter. capacityUnits — its seconds of filtering (the charge capability of
-// «protection.gas_filter», 1 unit a second, spent only while it filters: on the location under radiation or an emission);
-// radiationResistance — the share of the radiation's hiss it takes away (0.5: half stays); emissionResistance — the share
-// of the emission's darkening and blur (1: none stays).
-function gasFilter(id, name, iconAsset) {
+// Spec 185 D1 (TK-381) & Spec 193 D4 (TK-429): a gas mask filter. capacityUnits — its seconds of filtering (the charge
+// capability of «protection.gas_filter», 1 unit a second, spent only while it filters: on the location under radiation
+// or an emission); radiationResistance — the share of the radiation's hiss it takes away; emissionResistance — the
+// share of the emission's darkening and blur. tier (maxTier 5): 2 = green (uncommon), 3 = blue (rare), 4 = purple (epic).
+function gasFilter(id, name, iconAsset, { tier, capacityUnits, radiationResistance, emissionResistance = 1, spineAttachment }) {
   return {
     id,
     name,
     itemType: "gas_filter",
     iconAsset,
-    rarityProfile: { mode: "authored", tier: 1, maxTier: 5, isUnique: false },
+    spineAttachment,
+    rarityProfile: { mode: "authored", tier, maxTier: 5, isUnique: false },
     progressionProfile: { groupId: "protection.gas_filter" },
     displayStats: {
       capacityUnits: "Час дії, с:",
+      radiationResistance: { label: "Захист від радіації", suffix: "%", scale: 100, decimals: 0 },
+      emissionResistance: { label: "Стійкість до викиду", suffix: "%", scale: 100, decimals: 0 },
     },
     gameplayStats: {
-      capacityUnits: 180,
-      radiationResistance: 0.5,
-      emissionResistance: 1,
+      capacityUnits,
+      radiationResistance,
+      emissionResistance,
     },
   };
 }
@@ -1426,6 +1429,14 @@ export const ITEM_DB = {
       name: "Протигаз ГП-1",
       itemType: "gas_mask",
       iconAsset: "items.gas-masks.gas-mask--1",
+      // Spec 193 D6: progressive -l/-h Spine assembly preview in the item editor (left slot 0, right slot 1).
+      skin: {
+        assembly: {
+          animation: { asset: "items.gas-masks.gas-mask--1.gasmask--1" },
+          slotId: "filter",
+          sideSuffixes: ["", "-right"],
+        },
+      },
       rarityProfile: { mode: "authored", tier: 1, maxTier: 5, isUnique: false },
       progressionProfile: { groupId: "protection.gas_mask" },
       // Spec 185 D2 (TK-381): two filter slots; it protects only with a filter that has time left.
@@ -1444,11 +1455,30 @@ export const ITEM_DB = {
     },
   },
 
-  // Spec 185 D1 (TK-381, owner: «Параметри фільтрів зроби поки що однакові тобто це один об'єкт»): two filters with one
-  // set of parameters (gasFilter: each item gets its own copy, so a DEV edit stays per item, like the chum packs).
+  // Spec 185 D1 & Spec 193 D4 (TK-429): three filter tiers (green/blue/purple frames on maxTier 5) with differentiated
+  // filtering duration (3/5/8 min) and radiation resistance (50/70/90 %), each mapped to its Spine attachment slot.
   gasFilters: {
-    gas_filter_coal: gasFilter("gas_filter_coal", "Фільтр ФПК-1 «Вугільний»", "items.gas-filters.gas-filter--1"),
-    gas_filter_ash: gasFilter("gas_filter_ash", "Фільтр ФПК-1 «Попіл»", "items.gas-filters.gas-filter--2"),
+    gas_filter_coal: gasFilter("gas_filter_coal", "Фільтр ФПК-1 «Вугільний»", "items.gas-filters.filter--1-icon", {
+      tier: 2,
+      capacityUnits: 180,
+      radiationResistance: 0.5,
+      emissionResistance: 1,
+      spineAttachment: "filter--1-ecip",
+    }),
+    gas_filter_ash: gasFilter("gas_filter_ash", "Фільтр ФПК-2 «Попіл»", "items.gas-filters.filter--2-icon", {
+      tier: 3,
+      capacityUnits: 300,
+      radiationResistance: 0.7,
+      emissionResistance: 1,
+      spineAttachment: "filter--2-ecip",
+    }),
+    gas_filter_titan: gasFilter("gas_filter_titan", "Фільтр ФПК-3 «Титан»", "items.gas-filters.filter--3-icon", {
+      tier: 4,
+      capacityUnits: 480,
+      radiationResistance: 0.9,
+      emissionResistance: 1,
+      spineAttachment: "filter--3-ecip",
+    }),
   },
 
   // Spec 179 stage F (TK-340), spec 181: drinks used from the backpack («Випити»). use.statusId starts the player's status

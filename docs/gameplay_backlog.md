@@ -20,6 +20,13 @@ Notes: suspected owner module, related checks.
 
 ## Open
 
+### G-159 Gas mask filters: three rarity tiers, seconds-based drain order and strongest-filter protection (P2, done: TK-429, v0.52.112)
+Found: 2026-12-22, owner's spec 193 (three gas mask filters: green/blue/purple rarities with differentiated stats).
+Reproduce: equip two gas-mask filters with different capacities and radiation resistance (e.g. a half-spent epic 480 s / 90 % filter at 50 % = 240 s alongside a full green 180 s / 50 % filter at 100 % = 180 s).
+Expected: the filter with fewer remaining seconds drains first (green 180 s < epic 240 s), while the gas mask provides the strongest protection among all live filters (90 % radiation resistance until the epic filter runs out), and total HUD time sums all three filter types accurately.
+Actual (before): only two identical tier-1 filters (180 s / 50 %) existed, `#activeFilter()` compared percent instead of remaining seconds, and protection came only from the currently draining filter.
+Notes: `item_database.js`, `gas_mask_protection.js`, `weather-check.js`, `device-power-check.js`; game-cycle report unchanged.
+
 ### G-158 Rod stroke missed lateral rod control distance and pole virtual reel recovery (P2, done: TK-425, v0.52.105)
 Found: 2026-12-16, agent's analysis on owner's question about pole fight stroke limits; owner approved TK-425.
 Reproduce: on a pole rod without a reel, move the fish sideways with `rodControl` so its distance from the rod tip increases, then pull it back repeatedly; or start a pole fight in GOD MODE beyond the pole's base line length.
