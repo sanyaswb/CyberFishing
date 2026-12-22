@@ -935,6 +935,113 @@ async function main() {
     RodAnimationStateResolver, config, startPicture });
   checkRenderModel({ FishingEquipmentRenderModelBuilder, RodAnimationController, RodAnimationStateResolver,
     RodLineRenderer, RodStaticRenderer, config });
+  // Spec 193 D1/D6 (TK-430): Canvas 2D Spine assembly preview for gasmask--1.json + -l/-h progressive atlases.
+  {
+    const { SpineStaticQuadComposer } = await importSource("src/platform/browser/animation/spine_static_quad_composer.js");
+    const { SpineAssemblyPreviewRenderer } = await importSource("src/platform/browser/animation/spine_assembly_preview_renderer.js");
+    const maskDef = ITEM_DB.gasMasks.gas_mask_basic;
+    const coalDef = ITEM_DB.gasFilters.gas_filter_coal;
+    const titanDef = ITEM_DB.gasFilters.gas_filter_titan;
+    const skeleton = JSON.parse(read("assets/items/gas-masks/gas-mask--1/gasmask--1.json"));
+    const lowAtlas = SpineAtlasTextReader.read(read("assets/items/gas-masks/gas-mask--1/gasmask--1-l.atlas"));
+    const highAtlas = SpineAtlasTextReader.read(read("assets/items/gas-masks/gas-mask--1/gasmask--1-h.atlas"));
+    const bounds = SpineStaticQuadComposer.measureAllBounds(skeleton);
+    assert(bounds && bounds.width > 1200 && bounds.height > 1200, "union bounds cover mask and both side filter ports");
+    const emptyDraws = SpineStaticQuadComposer.resolveDraws({ skeleton, atlas: highAtlas });
+    assert.deepEqual(emptyDraws.map((d) => d.slotName), ["gasmask--1"], "without filters only the base mask draws");
+    const bothSlots = SpineAssemblyPreviewRenderer.resolveActiveSlots(maskDef.skin.assembly, [
+      { slotId: "filter", slotIndex: 0, item: coalDef },
+      { slotId: "filter", slotIndex: 1, item: titanDef },
+    ]);
+    assert.deepEqual([...bothSlots].sort(), ["filter--1-ecip", "filter--3-ecip-right"],
+      "slot 0 enables left attachment, slot 1 enables -right attachment");
+    for (const atlas of [lowAtlas, highAtlas]) {
+      const draws = SpineStaticQuadComposer.resolveDraws({ skeleton, atlas, extraVisibleSlots: bothSlots });
+      assert.equal(draws[0].slotName, "gasmask--1", "mask draws behind filters");
+      assert.deepEqual(draws.map((d) => d.slotName).sort(), ["filter--1-ecip", "filter--3-ecip-right", "gasmask--1"]);
+      const leftDraw = draws.find((d) => d.slotName === "filter--1-ecip");
+      const rightDraw = draws.find((d) => d.slotName === "filter--3-ecip-right");
+      assert(leftDraw.p00[0] < 0 && leftDraw.p10[0] > leftDraw.p00[0], "left filter sits on negative X, upright");
+      assert(rightDraw.p00[0] > 0 && rightDraw.p10[0] < rightDraw.p00[0], "right filter sits on positive X, horizontally mirrored");
+    }
+    // Progressive -l -> -h mount, cache reuse on re-mount, and clean dispose.
+    const drawOps = [];
+    const makeCtx = () => ({
+      clearRect: () => {},
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      scale: () => {},
+      transform: () => {},
+      drawImage: (img, sx, sy, sw, sh) => drawOps.push({ url: img.url, sx, sy, sw, sh }),
+    });
+    const makeNode = (tag) => {
+      const classes = new Set();
+      return {
+        tag,
+        className: "",
+        dataset: {},
+        children: [],
+        classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) },
+        setAttribute: () => {},
+        appendChild(child) { this.children.push(child); return child; },
+        getContext: tag === "canvas" ? makeCtx : undefined,
+      };
+    };
+    const fakeDoc = { createElement: (tag) => makeNode(tag) };
+    const makeCard = () => {
+      const card = makeNode("button");
+      card.ownerDocument = fakeDoc;
+      const content = makeNode("span");
+      content.className = "inventory-item-card__content";
+      const visual = makeNode("span");
+      visual.className = "inventory-item-card__visual";
+      content.appendChild(visual);
+      card.appendChild(content);
+      card.querySelector = (sel) => (sel === ".inventory-item-card__visual" ? visual : null);
+      return { card, visual };
+    };
+    let resolveUpgrade = null;
+    let loadCalls = 0;
+    const flushMicrotasks = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
+    const preview = new SpineAssemblyPreviewRenderer({
+      windowRef: { devicePixelRatio: 2, document: fakeDoc },
+      spineLoader: {
+        load() {
+          loadCalls += 1;
+          return {
+            result: Promise.resolve({
+              status: "ready",
+              bundle: { skeleton, atlas: lowAtlas, pages: new Map([["gasmask--1-l.webp", { url: "low" }]]), lowPages: true },
+            }),
+            upgrade: () => new Promise((resolve) => { resolveUpgrade = resolve; }),
+            release: () => {},
+          };
+        },
+      },
+    });
+    const first = makeCard();
+    assert.equal(preview.supports(maskDef), true);
+    assert.equal(preview.mount(first.card, { rootItem: maskDef, sockets: [{ slotId: "filter", slotIndex: 0, item: coalDef }] }), true);
+    await flushMicrotasks();
+    assert.equal(first.visual.classList.contains("inventory-item-card__visual--spine-ready"), true, "ready on -l");
+    assert.equal(first.visual.children[0].dataset.spineQuality, "low");
+    assert.equal(drawOps.filter((op) => op.url === "low").length, 2, "mask + left filter drawn from -l");
+    resolveUpgrade({ status: "ready", atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "high" }]]) });
+    await flushMicrotasks();
+    assert.equal(first.visual.children[0].dataset.spineQuality, "full", "upgraded to -h in place");
+    assert.equal(drawOps.filter((op) => op.url === "high").length, 2, "mask + left filter redrawn from -h");
+    // Re-mounting with 2 filters draws synchronously from cache without a second load call.
+    const second = makeCard();
+    preview.mount(second.card, { rootItem: maskDef, sockets: [
+      { slotId: "filter", slotIndex: 0, item: coalDef },
+      { slotId: "filter", slotIndex: 1, item: titanDef },
+    ] });
+    assert.equal(loadCalls, 1, "cached bundle reused without reloading");
+    assert.equal(second.visual.children[0].dataset.spineQuality, "full");
+    assert.equal(drawOps.filter((op) => op.url === "high").length, 5, "mask + both filters drawn synchronously (+3)");
+    preview.dispose();
+  }
   console.log(`Spine rod passed: runtime ${version} (manifest, tracked export), atlas reader, bundle loading through the `
     + "queue (shared jobs, failures, release), scene from the real export (failures, placement, line-tip at setup and full "
     + "bends, side blend, idle loop and time scale, missing clips, bounds, dispose), the scene with a spine-pixi-v8 view "

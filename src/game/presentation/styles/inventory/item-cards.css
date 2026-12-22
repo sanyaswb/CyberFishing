@@ -161,14 +161,21 @@
   pointer-events: none;
 }
 
-.inventory-item-card__image {
+.inventory-item-card__image,
+.inventory-item-card__canvas {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: center center;
   user-select: none;
+  pointer-events: none;
 }
+
+/* Spec 193 D1/D6: static image stays visible until the progressive -l/-h Spine canvas paints its first frame. */
+.inventory-item-card__canvas { display: none; }
+.inventory-item-card__visual--spine-ready .inventory-item-card__image { display: none; }
+.inventory-item-card__visual--spine-ready .inventory-item-card__canvas { display: block; }
 
 .inventory-item-card__visual--float .inventory-item-card__image {
   transform: rotate(45deg);

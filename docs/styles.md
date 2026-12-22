@@ -234,6 +234,10 @@ saved-preview and list surfaces mix in `inventory-panel`.
 
 Editor tab thumbnails use the same skin `visibleHeight`/`focusX` scaling and bottom crop as backpack item cards,
 owned by `item-cards.css`; their placement inside the tab belongs to `assembly-editor.css`.
+Spec 193 D1/D6 (TK-430): items with `skin.assembly.animation` (the gas mask) mount a static Canvas 2D composite
+(`.inventory-item-card__canvas`, `item-cards.css`) in the editor's `assembly-root` preview, replacing the fallback
+image once `.inventory-item-card__visual--spine-ready` is set (`-l` atlas first, then `-h`); left/right filter sockets
+toggle their Spine attachment slots with zero per-frame work and no second WebGL context.
 
 Spec 179 D12 (TK-371): `house.css` is a production stylesheet now (the game page opens the House); the HUD's house
 button `game-control--house` (`hud/game-controls.css`) is fixed in the top-left corner — production only (TK-371.3,

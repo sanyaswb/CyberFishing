@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.113 - Inventory editor: progressive Spine gas mask preview with equipped filters (spec 193 stage C, TK-430)
+
+- Added a lightweight Canvas 2D Spine assembly preview (`SpineStaticQuadComposer`, `SpineAssemblyPreviewRenderer`) loaded lazily with the item editor: renders `gasmask--1.json` in `assembly-root` (`-l` atlas first, seamless upgrade to `-h`), toggling left (`slot 0`) and right (`slot 1`) filter attachments with zero per-frame work and no second WebGL context.
+
 ## v0.52.112 - Gas mask filters: 3 rarity tiers, differentiated stats and strongest-filter protection (spec 193 stage B, TK-429)
 
 - Added the 3rd gas-mask filter (`gas_filter_titan`) and gave all three filters green/blue/purple rarity frames (`tier` 2/3/4 on `maxTier` 5), WebP icons, and differentiated stats: 3 min / −50 % rad (`gas_filter_coal`), 5 min / −70 % rad (`gas_filter_ash`), 8 min / −90 % rad (`gas_filter_titan`), with live remaining seconds and resistance stats in the editor and DEV grants/shop.
@@ -41,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.104 - Review before push: fight stage reset and exhaustion/landing cleanup (spec 192, TK-424.1)
 
 - Full critic's code review of spec 192 stages B–C: `FightPhysicsOrchestrator.resetPlayerPullMotion()` now also resets the reel-hold recovery timer and catch-zone flag; `EnduranceMovementDebuffCalculator` reuses its record in the exhaustion phase; removed per-step scratch objects in `FightPoleSector` / `FightLandingTensionStage` and dead `#writeFrame` in `LineConstrainedFishMotionResolver`. The fight plays as before.
-
-## v0.52.103 - Fight: ~90 % less garbage per step, down to ~12–16 KB (spec 192 stage C, TK-424)
-
-- Completed spec 192: a fight step now allocates ~12.4–15.6 KB instead of ~129–139 KB (−89 %): the remaining stamina/endurance calculators, reel recovery, line constraints, failure selector, tension calculator, input composer, fish behavior, water entity and fight/catch/force services all reuse their records with zero per-step JS object allocations (what remains is V8 float64 HeapNumber boxing across ~45 modules). The fight plays exactly as before.

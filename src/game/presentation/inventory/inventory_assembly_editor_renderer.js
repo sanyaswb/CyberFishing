@@ -10,6 +10,7 @@ export class InventoryAssemblyEditorRenderer {
   #tabsRenderer;
   #scrollbarEnabled;
   #deviceControlsRenderer;
+  #assemblyPreviewRenderer;
 
   constructor({
     domFactory,
@@ -19,6 +20,7 @@ export class InventoryAssemblyEditorRenderer {
     tabsRenderer,
     scrollbarEnabled = false,
     deviceControlsRenderer = null,
+    assemblyPreviewRenderer = null,
   } = {}) {
     this.#dom = domFactory;
     this.#itemRenderer = itemRenderer;
@@ -28,6 +30,8 @@ export class InventoryAssemblyEditorRenderer {
     this.#scrollbarEnabled = scrollbarEnabled;
     // A device's own controls under its preview (spec 142: the radio): { supports(item), render() }.
     this.#deviceControlsRenderer = deviceControlsRenderer;
+    // Progressive Spine assembly preview for items with skin.assembly.animation (spec 193): { supports, mount, detach, dispose }.
+    this.#assemblyPreviewRenderer = assemblyPreviewRenderer;
   }
 
   render(
@@ -89,7 +93,7 @@ export class InventoryAssemblyEditorRenderer {
         onSocketItemActivate,
         onWarning,
         inlineChoices,
-        onTabSelect: (tab) => this.#updateVisual(visual, tab, model.root),
+        onTabSelect: (tab) => this.#updateVisual(visual, tab, model.root, model),
       },
       { swipeSurfaces: [visual] });
     if (tabs) editor.appendChild(tabs);
@@ -98,7 +102,12 @@ export class InventoryAssemblyEditorRenderer {
 
   // A newly opened editor shows its root item's parameters first (spec 091).
   resetView() {
+    this.#assemblyPreviewRenderer?.detach?.();
     this.#tabsRenderer.resetView();
+  }
+
+  dispose() {
+    this.#assemblyPreviewRenderer?.dispose?.();
   }
 
   // Timer updates refresh every tab page's parameters in place (each cell's item, equal items included).
@@ -112,12 +121,12 @@ export class InventoryAssemblyEditorRenderer {
       "inventory-assembly-editor__visual",
     );
     if (!model.root) return visual;
-    visual.appendChild(this.#renderVisualContent({ kind: "root", item: model.root }, model.root));
+    visual.appendChild(this.#renderVisualContent({ kind: "root", item: model.root }, model.root, model));
     return visual;
   }
 
-  #updateVisual(visual, tab, rootItem) {
-    const content = this.#renderVisualContent(tab, rootItem);
+  #updateVisual(visual, tab, rootItem, model) {
+    const content = this.#renderVisualContent(tab, rootItem, model);
     if (this.#dom?.replaceChildren) {
       this.#dom.replaceChildren(visual, content);
     } else if (visual.replaceChildren) {
@@ -128,10 +137,10 @@ export class InventoryAssemblyEditorRenderer {
     }
   }
 
-  #renderVisualContent(tab, rootItem) {
+  #renderVisualContent(tab, rootItem, model = null) {
     const item = tab?.item || (tab?.kind === "root" ? rootItem : null);
     if (item) {
-      return this.#itemRenderer.renderItem(item, {
+      const card = this.#itemRenderer.renderItem(item, {
         variant: "assembly-root",
         frameless: true,
         wholeArt: true,
@@ -140,7 +149,14 @@ export class InventoryAssemblyEditorRenderer {
         showResourceMeter: false,
         showTooltip: !this.#parametersRenderer?.hasParameters(item),
       });
+      if (tab?.kind === "root" && this.#assemblyPreviewRenderer?.supports?.(item)) {
+        this.#assemblyPreviewRenderer.mount(card, { rootItem: item, sockets: model?.sockets || [] });
+      } else {
+        this.#assemblyPreviewRenderer?.detach?.();
+      }
+      return card;
     }
+    this.#assemblyPreviewRenderer?.detach?.();
     const empty = this.#dom.element("div", "inventory-assembly-editor__empty");
     const slotId = tab?.socket?.slotId || "";
     const icon = createInventorySlotIcon(this.#dom, slotId, "inventory-assembly-editor__empty-icon");

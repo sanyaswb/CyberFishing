@@ -1,3 +1,7 @@
+import { AssetLoadQueue } from "../../engine/assets/asset_load_queue.js";
+import { BrowserAssetTransport } from "../../platform/browser/assets/browser_asset_transport.js";
+import { SpineBundleLoader } from "../../platform/browser/animation/spine_bundle_loader.js";
+import { SpineAssemblyPreviewRenderer } from "../../platform/browser/animation/spine_assembly_preview_renderer.js";
 import { HorizontalScrollController } from "../../platform/browser/dom/horizontal_scroll_controller.js";
 import { SwipePagerController } from "../../platform/browser/dom/swipe_pager_controller.js";
 import { ScrollContainerAligner } from "../../platform/browser/dom/scroll_container_aligner.js";
@@ -9,7 +13,28 @@ import { INVENTORY_EDITOR_TABS_LABELS } from "../../game/presentation/inventory/
 import { INVENTORY_EDITOR_CONFIG } from "../../game/presentation/inventory/inventory_editor_config.js";
 import { InventoryRodRemovalRenderer } from "../../game/presentation/inventory/inventory_rod_removal_renderer.js";
 
-// Composition of the item assembly editor (spec 091, 094, 142) as a feature loaded after ready (spec 157 R12, TK-184).
+function createAssemblyPreviewRenderer({ assets, windowRef }) {
+  if (typeof assets?.spineOf !== "function" || typeof windowRef?.setTimeout !== "function") return null;
+  const queue = new AssetLoadQueue({
+    scheduler: {
+      setTimeout: (callback, delayMs) => windowRef.setTimeout(callback, delayMs),
+      clearTimeout: (id) => windowRef.clearTimeout(id),
+    },
+  });
+  const spineLoader = new SpineBundleLoader({ queue, transport: new BrowserAssetTransport(), assets });
+  const preview = new SpineAssemblyPreviewRenderer({ spineLoader, windowRef });
+  return {
+    supports: (item) => preview.supports(item),
+    mount: (card, context) => preview.mount(card, context),
+    detach: () => preview.detach(),
+    dispose: () => {
+      preview.dispose();
+      queue.dispose();
+    },
+  };
+}
+
+// Composition of the item assembly editor (spec 091, 094, 142, 193) as a feature loaded after ready (spec 157 R12, TK-184).
 export function composeItemEditorRenderer({
   domFactory,
   itemRenderer,
@@ -17,6 +42,7 @@ export function composeItemEditorRenderer({
   deviceControlsRenderer,
   uiSurface,
   swipeEnabled = null,
+  assets = null,
 }) {
   return new InventoryAssemblyEditorRenderer({
     domFactory,
@@ -24,6 +50,7 @@ export function composeItemEditorRenderer({
     itemRenderer,
     parametersRenderer,
     deviceControlsRenderer,
+    assemblyPreviewRenderer: createAssemblyPreviewRenderer({ assets, windowRef: domFactory?.view }),
     rodRemovalRenderer: new InventoryRodRemovalRenderer({ domFactory }),
     tabsRenderer: new InventoryEditorTabsRenderer({
       domFactory,

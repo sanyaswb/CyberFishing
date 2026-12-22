@@ -230,6 +230,7 @@ export class InventoryUiBootstrap {
         parametersRenderer: itemParametersRenderer,
         uiSurface,
         swipeEnabled: InventoryUiBootstrap.#swipeEnabled(dom, "--inventory-editor-swipe"),
+        assets,
       });
     const resolvedSavedLoadoutRenderer =
       savedLoadoutRenderer ||
@@ -286,16 +287,18 @@ class LazyAssemblyEditorRenderer {
   #parametersRenderer;
   #uiSurface;
   #swipeEnabled;
+  #assets;
   #renderer = null;
   #loading = null;
 
-  constructor({ domFactory, createDeviceControlsRenderer, itemRenderer, parametersRenderer, uiSurface, swipeEnabled }) {
+  constructor({ domFactory, createDeviceControlsRenderer, itemRenderer, parametersRenderer, uiSurface, swipeEnabled, assets = null }) {
     this.#domFactory = domFactory;
     this.#createDeviceControlsRenderer = createDeviceControlsRenderer;
     this.#itemRenderer = itemRenderer;
     this.#parametersRenderer = parametersRenderer;
     this.#uiSurface = uiSurface;
     this.#swipeEnabled = swipeEnabled;
+    this.#assets = assets;
   }
 
   #getRenderer() {
@@ -312,6 +315,7 @@ class LazyAssemblyEditorRenderer {
         deviceControlsRenderer: this.#createDeviceControlsRenderer?.(this.#domFactory) ?? null,
         uiSurface: this.#uiSurface,
         swipeEnabled: this.#swipeEnabled,
+        assets: this.#assets,
       });
       return this.#renderer;
     }
@@ -330,6 +334,7 @@ class LazyAssemblyEditorRenderer {
           deviceControlsRenderer: this.#createDeviceControlsRenderer?.(this.#domFactory) ?? null,
           uiSurface: this.#uiSurface,
           swipeEnabled: this.#swipeEnabled,
+          assets: this.#assets,
         });
         return this.#renderer;
       });
@@ -350,5 +355,9 @@ class LazyAssemblyEditorRenderer {
 
   updateDynamicVisuals(host, model) {
     this.#renderer?.updateDynamicVisuals(host, model);
+  }
+
+  dispose() {
+    this.#renderer?.dispose?.();
   }
 }
