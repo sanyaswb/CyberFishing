@@ -2,6 +2,7 @@ import { AssetLoadQueue } from "../../engine/assets/asset_load_queue.js";
 import { BrowserAssetTransport } from "../../platform/browser/assets/browser_asset_transport.js";
 import { SpineBundleLoader } from "../../platform/browser/animation/spine_bundle_loader.js";
 import { SpineAssemblyPreviewRenderer } from "../../platform/browser/animation/spine_assembly_preview_renderer.js";
+import { SpineAssemblyThumbnailCache } from "../../platform/browser/animation/spine_assembly_thumbnail_cache.js";
 import { HorizontalScrollController } from "../../platform/browser/dom/horizontal_scroll_controller.js";
 import { SwipePagerController } from "../../platform/browser/dom/swipe_pager_controller.js";
 import { ScrollContainerAligner } from "../../platform/browser/dom/scroll_container_aligner.js";
@@ -13,7 +14,8 @@ import { INVENTORY_EDITOR_TABS_LABELS } from "../../game/presentation/inventory/
 import { INVENTORY_EDITOR_CONFIG } from "../../game/presentation/inventory/inventory_editor_config.js";
 import { InventoryRodRemovalRenderer } from "../../game/presentation/inventory/inventory_rod_removal_renderer.js";
 
-function createAssemblyPreviewRenderer({ assets, windowRef }) {
+// Shared Spine loader/queue per editor instance so card thumbnails and assembly-root share one network/cache pipeline.
+export function composeAssemblySpineLoader({ assets, windowRef }) {
   if (typeof assets?.spineOf !== "function" || typeof windowRef?.setTimeout !== "function") return null;
   const queue = new AssetLoadQueue({
     scheduler: {
@@ -22,14 +24,35 @@ function createAssemblyPreviewRenderer({ assets, windowRef }) {
     },
   });
   const spineLoader = new SpineBundleLoader({ queue, transport: new BrowserAssetTransport(), assets });
-  const preview = new SpineAssemblyPreviewRenderer({ spineLoader, windowRef });
+  return { spineLoader, dispose: () => queue.dispose() };
+}
+
+export function composeAssemblyThumbnailCache({ assets, documentRef, windowRef, sharedLoader = null }) {
+  const owned = sharedLoader ? null : composeAssemblySpineLoader({ assets, windowRef });
+  const loader = sharedLoader?.spineLoader ?? owned?.spineLoader;
+  if (!loader) return null;
+  const cache = new SpineAssemblyThumbnailCache({ spineLoader: loader, documentRef });
+  return {
+    bind: (image, item) => cache.bind(image, item),
+    dispose: () => {
+      cache.dispose();
+      owned?.dispose();
+    },
+  };
+}
+
+function createAssemblyPreviewRenderer({ assets, windowRef, sharedLoader = null }) {
+  const owned = sharedLoader ? null : composeAssemblySpineLoader({ assets, windowRef });
+  const loader = sharedLoader?.spineLoader ?? owned?.spineLoader;
+  if (!loader) return null;
+  const preview = new SpineAssemblyPreviewRenderer({ spineLoader: loader, windowRef });
   return {
     supports: (item) => preview.supports(item),
     mount: (card, context) => preview.mount(card, context),
     detach: () => preview.detach(),
     dispose: () => {
       preview.dispose();
-      queue.dispose();
+      owned?.dispose();
     },
   };
 }
@@ -43,6 +66,7 @@ export function composeItemEditorRenderer({
   uiSurface,
   swipeEnabled = null,
   assets = null,
+  sharedLoader = null,
 }) {
   return new InventoryAssemblyEditorRenderer({
     domFactory,
@@ -50,7 +74,7 @@ export function composeItemEditorRenderer({
     itemRenderer,
     parametersRenderer,
     deviceControlsRenderer,
-    assemblyPreviewRenderer: createAssemblyPreviewRenderer({ assets, windowRef: domFactory?.view }),
+    assemblyPreviewRenderer: createAssemblyPreviewRenderer({ assets, windowRef: domFactory?.view, sharedLoader }),
     rodRemovalRenderer: new InventoryRodRemovalRenderer({ domFactory }),
     tabsRenderer: new InventoryEditorTabsRenderer({
       domFactory,

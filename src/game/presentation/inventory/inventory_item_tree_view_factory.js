@@ -177,6 +177,7 @@ export class InventoryItemTreeViewFactory {
           icon: hydrated?.icon,
           // TK-249.1: an attached item is equipped: its badge shows the equipped picture (a chum pack: the mix's icon).
           iconAsset: hydrated?.switcherIconAsset || hydrated?.iconAsset,
+          spineAttachment: hydrated?.spineAttachment || null,
           rarity: hydrated?.rarity,
           kind: slot.id,
           placement: this.#placement(slot.id),

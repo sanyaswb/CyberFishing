@@ -13,6 +13,7 @@ export class InventoryItemCardRenderer {
   #tooltipPresenter;
   #resourceMeterResolver;
   #resourceMeterRenderer;
+  #assemblyThumbnailBinder;
 
   constructor({
     domFactory,
@@ -24,6 +25,7 @@ export class InventoryItemCardRenderer {
     tooltipPresenter = null,
     resourceMeterResolver = null,
     resourceMeterRenderer = null,
+    assemblyThumbnailBinder = null,
   } = {}) {
     this.#dom = domFactory;
     this.#attachmentRenderer = attachmentRenderer;
@@ -34,6 +36,8 @@ export class InventoryItemCardRenderer {
     this.#tooltipPresenter = tooltipPresenter;
     this.#resourceMeterResolver = resourceMeterResolver;
     this.#resourceMeterRenderer = resourceMeterRenderer;
+    // Spec 193 TK-430.1: optional lazy binder ({ bind(image, item) }) for Spine-assembled card thumbnails.
+    this.#assemblyThumbnailBinder = assemblyThumbnailBinder;
   }
 
   updateDynamicVisuals(card, item = null) {
@@ -223,6 +227,7 @@ export class InventoryItemCardRenderer {
     if (image) {
       image.className = "inventory-item-card__image";
       image.setAttribute("aria-hidden", "true");
+      if (!wholeArt) this.#assemblyThumbnailBinder?.bind?.(image, item);
       visual.appendChild(image);
     } else {
       visual.appendChild(createItemPlaceholderIcon(this.#dom, item.icon, "inventory-item-card__icon"));

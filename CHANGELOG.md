@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.114 - Inventory cards: cached assembled gas mask snapshot with equipped filters (spec 193, TK-430.1)
+
+- Added `SpineAssemblyThumbnailCache` (lazy-loaded with the item editor, sharing one `SpineBundleLoader` and a single 192×192 offscreen canvas): when a gas mask has equipped filters, its backpack, equipment-slot and editor-tab cards reuse one cached WebP DataURL snapshot (`-l` → `-h`) in their existing `<img>` with zero per-card canvases and zero per-frame work.
+
 ## v0.52.113 - Inventory editor: progressive Spine gas mask preview with equipped filters (spec 193 stage C, TK-430)
 
 - Added a lightweight Canvas 2D Spine assembly preview (`SpineStaticQuadComposer`, `SpineAssemblyPreviewRenderer`) loaded lazily with the item editor: renders `gasmask--1.json` in `assembly-root` (`-l` atlas first, seamless upgrade to `-h`), toggling left (`slot 0`) and right (`slot 1`) filter attachments with zero per-frame work and no second WebGL context.
@@ -41,7 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Fixed a rod stroke accounting gap: `FightPhysicsOrchestrator` now records the full player-step distance (`beforePull → afterControl`, including lateral rod control) instead of stopping before `rodControl`, so sideways steering on a pole rod without a reel no longer drifts toward `max_distance_reached` before the catch zone.
 - GOD MODE pole virtual reel recovery (`virtualRecoveredMeters`) now also frees rod stroke credit (TK-364).
-
-## v0.52.104 - Review before push: fight stage reset and exhaustion/landing cleanup (spec 192, TK-424.1)
-
-- Full critic's code review of spec 192 stages B–C: `FightPhysicsOrchestrator.resetPlayerPullMotion()` now also resets the reel-hold recovery timer and catch-zone flag; `EnduranceMovementDebuffCalculator` reuses its record in the exhaustion phase; removed per-step scratch objects in `FightPoleSector` / `FightLandingTensionStage` and dead `#writeFrame` in `LineConstrainedFishMotionResolver`. The fight plays as before.

@@ -1041,6 +1041,79 @@ async function main() {
     assert.equal(second.visual.children[0].dataset.spineQuality, "full");
     assert.equal(drawOps.filter((op) => op.url === "high").length, 5, "mask + both filters drawn synchronously (+3)");
     preview.dispose();
+
+    // TK-430.1: SpineAssemblyThumbnailCache shares ONE offscreen canvas and caches WebP DataURL snapshots across cards.
+    const { SpineAssemblyThumbnailCache } = await importSource("src/platform/browser/animation/spine_assembly_thumbnail_cache.js");
+    let thumbCanvasCount = 0;
+    let thumbLoadCalls = 0;
+    let resolveThumbUpgrade = null;
+    const thumbOps = [];
+    const thumbDoc = {
+      createElement(tag) {
+        assert.equal(tag, "canvas");
+        thumbCanvasCount += 1;
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            clearRect: () => {},
+            save: () => {},
+            restore: () => {},
+            translate: () => {},
+            scale: () => {},
+            transform: () => {},
+            drawImage: (img) => thumbOps.push(img.url),
+          }),
+          toDataURL: (mime) => `data:${mime};base64,${thumbOps.at(-1)}_${thumbOps.length}`,
+        };
+      },
+    };
+    const thumbs = new SpineAssemblyThumbnailCache({
+      documentRef: thumbDoc,
+      spineLoader: {
+        load() {
+          thumbLoadCalls += 1;
+          return {
+            result: Promise.resolve({
+              status: "ready",
+              bundle: { skeleton, atlas: lowAtlas, pages: new Map([["gasmask--1-l.webp", { url: "low" }]]), lowPages: true },
+            }),
+            upgrade: () => new Promise((resolve) => { resolveThumbUpgrade = resolve; }),
+            release: () => {},
+          };
+        },
+      },
+    });
+    const bareMask = { ...maskDef, attachments: [{ kind: "filter", slotIndex: 0, empty: true }] };
+    const bareImg = { src: "static.webp" };
+    assert.equal(thumbs.bind(bareImg, bareMask), false, "mask without filters keeps static image without Spine work");
+    assert.equal(thumbLoadCalls, 0);
+    const equippedMask = {
+      ...maskDef,
+      attachments: [
+        { kind: "filter", slotIndex: 0, empty: false, spineAttachment: coalDef.spineAttachment },
+        { kind: "filter", slotIndex: 1, empty: false, spineAttachment: titanDef.spineAttachment },
+      ],
+    };
+    const cardImg1 = { src: "static.webp" };
+    const cardImg2 = { src: "static.webp" };
+    assert.equal(thumbs.bind(cardImg1, equippedMask), true);
+    assert.equal(thumbs.bind(cardImg2, equippedMask), true);
+    await flushMicrotasks();
+    assert.equal(thumbLoadCalls, 1, "one Spine load serves all cards");
+    assert.equal(thumbCanvasCount, 1, "one shared offscreen canvas serves all cards");
+    assert.equal(cardImg1.src, cardImg2.src, "cards with identical filters share one cached DataURL");
+    assert(cardImg1.src.startsWith("data:image/webp;base64,low_"), "shows -l snapshot first");
+    resolveThumbUpgrade({ status: "ready", atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "high" }]]) });
+    await flushMicrotasks();
+    assert.equal(cardImg1.src, cardImg2.src, "both cards upgrade to the same -h DataURL");
+    assert(cardImg1.src.startsWith("data:image/webp;base64,high_"), "upgraded to -h");
+    const opsBeforeCacheHit = thumbOps.length;
+    const cardImg3 = { src: "static.webp" };
+    assert.equal(thumbs.bind(cardImg3, equippedMask), true);
+    assert.equal(cardImg3.src, cardImg1.src, "later cards reuse cached -h snapshot synchronously");
+    assert.equal(thumbOps.length, opsBeforeCacheHit, "zero redraw on cache hit");
+    thumbs.dispose();
   }
   console.log(`Spine rod passed: runtime ${version} (manifest, tracked export), atlas reader, bundle loading through the `
     + "queue (shared jobs, failures, release), scene from the real export (failures, placement, line-tip at setup and full "

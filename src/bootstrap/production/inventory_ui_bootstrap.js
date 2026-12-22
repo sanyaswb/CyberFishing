@@ -188,6 +188,7 @@ export class InventoryUiBootstrap {
         resolver: itemParametersResolver,
         resourceMeterRenderer: resolvedResourceMeterRenderer,
       });
+    const lazyThumbnails = new LazyAssemblyThumbnailBinder({ domFactory: dom, assets });
     const resolvedItemRenderer = new InventoryItemCardRenderer({
       domFactory: dom,
       attachmentRenderer,
@@ -198,6 +199,7 @@ export class InventoryUiBootstrap {
       tooltipPresenter: resolvedTooltipPresenter,
       resourceMeterResolver: resolvedResourceMeterResolver,
       resourceMeterRenderer: resolvedResourceMeterRenderer,
+      assemblyThumbnailBinder: lazyThumbnails,
     });
     const loadRenderer = new InventoryLoadRenderer({ scaleRenderer, config: INVENTORY_LOAD_METER_CONFIG });
     const resolvedHeaderRenderer =
@@ -231,6 +233,7 @@ export class InventoryUiBootstrap {
         uiSurface,
         swipeEnabled: InventoryUiBootstrap.#swipeEnabled(dom, "--inventory-editor-swipe"),
         assets,
+        thumbnailBinder: lazyThumbnails,
       });
     const resolvedSavedLoadoutRenderer =
       savedLoadoutRenderer ||
@@ -280,6 +283,85 @@ export class InventoryUiBootstrap {
   }
 }
 
+// Spec 193 TK-430.1: lazily binds equipped Spine assembly snapshots to card <img> elements without importing Spine
+// modules at startup. Shares one SpineBundleLoader/queue with the item editor when both are active.
+class LazyAssemblyThumbnailBinder {
+  #domFactory;
+  #assets;
+  #modulePromise = null;
+  #sharedLoader = null;
+  #cache = null;
+  #pending = [];
+  #disposed = false;
+
+  constructor({ domFactory, assets = null }) {
+    this.#domFactory = domFactory;
+    this.#assets = assets;
+  }
+
+  loadModule() {
+    if (!this.#modulePromise) {
+      this.#modulePromise = import("./item_editor_feature_composition.js");
+    }
+    return this.#modulePromise;
+  }
+
+  ensureSharedLoader(module) {
+    if (this.#disposed) return null;
+    if (!this.#sharedLoader && typeof module?.composeAssemblySpineLoader === "function") {
+      this.#sharedLoader = module.composeAssemblySpineLoader({
+        assets: this.#assets,
+        windowRef: this.#domFactory?.view,
+      });
+    }
+    return this.#sharedLoader;
+  }
+
+  bind(image, item) {
+    if (this.#disposed || !image || !this.#hasAssembledSpineParts(item)) return false;
+    if (this.#cache) return this.#cache.bind(image, item);
+    this.#pending.push([image, item]);
+    if (this.#pending.length === 1) {
+      void this.loadModule().then((module) => {
+        if (this.#disposed) return;
+        const sharedLoader = this.ensureSharedLoader(module);
+        this.#cache = module.composeAssemblyThumbnailCache?.({
+          assets: this.#assets,
+          documentRef: this.#domFactory.document,
+          windowRef: this.#domFactory.view,
+          sharedLoader,
+        }) ?? null;
+        const queued = this.#pending.splice(0);
+        if (this.#cache) {
+          for (const [img, entry] of queued) this.#cache.bind(img, entry);
+        }
+      });
+    }
+    return true;
+  }
+
+  dispose() {
+    this.#disposed = true;
+    this.#pending.length = 0;
+    this.#cache?.dispose?.();
+    this.#cache = null;
+    this.#sharedLoader?.dispose?.();
+    this.#sharedLoader = null;
+  }
+
+  #hasAssembledSpineParts(item) {
+    const descriptor = item?.skin?.assembly;
+    if (!descriptor?.animation?.asset || !Array.isArray(item?.attachments)) return false;
+    const slotId = descriptor.slotId || "";
+    for (const attachment of item.attachments) {
+      if (attachment && attachment.empty !== true && (!slotId || attachment.kind === slotId) && attachment.spineAttachment) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 class LazyAssemblyEditorRenderer {
   #domFactory;
   #createDeviceControlsRenderer;
@@ -288,10 +370,12 @@ class LazyAssemblyEditorRenderer {
   #uiSurface;
   #swipeEnabled;
   #assets;
+  #thumbnailBinder;
   #renderer = null;
   #loading = null;
 
-  constructor({ domFactory, createDeviceControlsRenderer, itemRenderer, parametersRenderer, uiSurface, swipeEnabled, assets = null }) {
+  constructor({ domFactory, createDeviceControlsRenderer, itemRenderer, parametersRenderer, uiSurface, swipeEnabled,
+    assets = null, thumbnailBinder = null }) {
     this.#domFactory = domFactory;
     this.#createDeviceControlsRenderer = createDeviceControlsRenderer;
     this.#itemRenderer = itemRenderer;
@@ -299,6 +383,7 @@ class LazyAssemblyEditorRenderer {
     this.#uiSurface = uiSurface;
     this.#swipeEnabled = swipeEnabled;
     this.#assets = assets;
+    this.#thumbnailBinder = thumbnailBinder;
   }
 
   #getRenderer() {
@@ -326,8 +411,10 @@ class LazyAssemblyEditorRenderer {
     const real = this.#getRenderer();
     if (real) return Promise.resolve(real);
     if (!this.#loading) {
-      this.#loading = import("./item_editor_feature_composition.js").then(({ composeItemEditorRenderer }) => {
-        this.#renderer = composeItemEditorRenderer({
+      const load = this.#thumbnailBinder ? this.#thumbnailBinder.loadModule() : import("./item_editor_feature_composition.js");
+      this.#loading = load.then((module) => {
+        const sharedLoader = this.#thumbnailBinder?.ensureSharedLoader?.(module) ?? null;
+        this.#renderer = module.composeItemEditorRenderer({
           domFactory: this.#domFactory,
           itemRenderer: this.#itemRenderer,
           parametersRenderer: this.#parametersRenderer,
@@ -335,6 +422,7 @@ class LazyAssemblyEditorRenderer {
           uiSurface: this.#uiSurface,
           swipeEnabled: this.#swipeEnabled,
           assets: this.#assets,
+          sharedLoader,
         });
         return this.#renderer;
       });
@@ -359,5 +447,6 @@ class LazyAssemblyEditorRenderer {
 
   dispose() {
     this.#renderer?.dispose?.();
+    this.#thumbnailBinder?.dispose?.();
   }
 }
