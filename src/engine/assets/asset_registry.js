@@ -45,12 +45,13 @@ export class AssetRegistry {
     return entry.width && entry.height ? { width: entry.width, height: entry.height } : null;
   }
 
-  // The files of a Spine export: { skeleton, atlas, textures, lowTextures } (lowTextures: the half-size page copies in
-  // the textures' order, spec 166, or null).
+  // The files of a Spine export: { skeleton, atlas, textures, lowTextures, [lowAtlas] } (lowAtlas: an authored -l.atlas
+  // when exported separately, spec 193; lowTextures: the low-resolution pages in textures' order, spec 166/193, or null).
   spineOf(id) {
     const entry = this.entryOf(id);
     if (entry.kind !== "spine") throw new TypeError(`Asset "${id}" is not a Spine package`);
-    return { skeleton: entry.json, atlas: entry.atlas, textures: entry.textures, lowTextures: entry.low ?? null };
+    return { skeleton: entry.json, atlas: entry.atlas, textures: entry.textures, lowTextures: entry.low ?? null,
+      ...(entry.lowAtlas ? { lowAtlas: entry.lowAtlas } : {}) };
   }
 
   // The id of the asset whose file is path, or null. Only for paths that game state already holds (a caught fish's

@@ -89,6 +89,22 @@ async function checkBundleLoader(SpineBundleLoader, AssetLoadQueue) {
   assert.deepEqual([...transport.calls].sort(), [FILES.atlas, `${EXPORT_DIR}/bamboo-rod-v1.webp`, FILES.skeleton].sort(),
     "one request per resource");
 
+  // Spec 193: dual-atlas Spine (-l first, then upgrade() to -h).
+  const dualTransport = fakeTransport();
+  const dualLoader = new SpineBundleLoader({ queue: queue(), transport: dualTransport, assets });
+  const dualLoad = dualLoader.load({ asset: "items.gas-masks.gas-mask--1.gasmask--1" }, { pages: "low" });
+  const dualLow = await dualLoad.result;
+  assert.equal(dualLow.status, "ready");
+  assert.equal(dualLow.bundle.lowPages, true, "starts on -l atlas");
+  assert.equal(dualLow.bundle.atlas.pages[0].name, "gasmask--1-l.webp");
+  assert.equal(dualLow.bundle.atlas.pages[0].scale, 0.25);
+  assert.equal(dualLow.bundle.pages.get("gasmask--1-l.webp").url, "assets/items/gas-masks/gas-mask--1/gasmask--1-l.webp");
+  const dualHigh = await dualLoad.upgrade();
+  assert.equal(dualHigh.status, "ready");
+  assert.equal(dualHigh.atlas.pages[0].name, "gasmask--1-h.webp");
+  assert.equal(dualHigh.atlas.pages[0].scale, 0.5);
+  assert.equal(dualHigh.pages.get("gasmask--1-h.webp").url, "assets/items/gas-masks/gas-mask--1/gasmask--1-h.webp");
+
   const shared = fakeTransport();
   const sharedLoader = new SpineBundleLoader({ queue: queue(), transport: shared, assets });
   const [one, two] = [sharedLoader.load(DESCRIPTOR), sharedLoader.load(DESCRIPTOR)];
@@ -862,6 +878,12 @@ async function main() {
     { ...FILES, textures: undefined, lowTextures: undefined }, "the registry names the tracked rod export");
   assert.deepEqual(assets.spineOf(DESCRIPTOR.asset).lowTextures, [`${EXPORT_DIR}/bamboo-rod-v1--low.webp`],
     "the export's half-size page (spec 166)");
+  // Spec 193: dual-atlas Spine export (-l.atlas -> -h.atlas) in assets/items/.
+  const maskSpine = assets.spineOf("items.gas-masks.gas-mask--1.gasmask--1");
+  assert.equal(maskSpine.lowAtlas, "assets/items/gas-masks/gas-mask--1/gasmask--1-l.atlas", "dual-atlas exposes -l.atlas");
+  assert.deepEqual(maskSpine.lowTextures, ["assets/items/gas-masks/gas-mask--1/gasmask--1-l.webp"], "dual-atlas exposes -l.webp");
+  assert.equal(maskSpine.atlas, "assets/items/gas-masks/gas-mask--1/gasmask--1-h.atlas", "dual-atlas exposes -h.atlas");
+  assert.deepEqual(maskSpine.textures, ["assets/items/gas-masks/gas-mask--1/gasmask--1-h.webp"], "dual-atlas exposes -h.webp");
   const spine = await importSource("vendor/pixi/8.22.0/pixi-scene.js");
   const { SpineAtlasTextReader } = await importSource("src/platform/browser/animation/spine_atlas_text_reader.js");
   const { SpineBundleLoader } = await importSource("src/platform/browser/animation/spine_bundle_loader.js");

@@ -1,6 +1,7 @@
 // Release notes, newest first (unshift with every patch). DEV only: no production code reads them, and in the start's
 // bundle they cost 13 KB gzip (spec 160). dev.html publishes them with the version: window.CYBER_FISHING_PROJECT_VERSION.notes.
 export const PROJECT_RELEASE_NOTES = Object.freeze([
+  "Spec 193 A (TK-428): converted the 3 filter icons to WebP (archived PNG masters), extracted gas-mask--1.webp from gasmask--1-h.atlas, moved old gas-mask.svg to asset-sources and switched the empty gasMask slot to the new #gas-mask sprite symbol; added dual-atlas (-l/-h) Spine support in asset_registry_sync, assets-sync, AssetRegistry, SpineBundleLoader, and GameAssetPreloadFacade smart loader.",
   "TK-427.3: enlarged the gas-mask symbol in assets/ui/inventory-sections.svg to fill its 24x24 viewBox and sized .hud-indicator--gas-mask .hud-indicator__icon to 86% for minimal circular padding.",
   "TK-427.2: removed the crack SVG overlay from GasMaskHudIndicator and hud-indicator.css (kept --broken danger outline at 0 % and domain gasMaskCrackStage for the future fullscreen first-person glass overlay).",
   "TK-427.1: updated the gas-mask HUD indicator SVG symbol in assets/ui/inventory-sections.svg to the owner-approved sculpted variant 3 (tilted oval lenses, large central valve, compact side filters, no straps).",

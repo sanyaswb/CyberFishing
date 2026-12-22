@@ -63,8 +63,17 @@ function syncLowCopies(registry, previous, { check, lowCopyPath, needsLowCopy, i
   const make = [];
   const problems = [];
   for (const [id, entry] of Object.entries(registry)) {
-    // Spec 166: each Spine atlas page has a half-size copy (name--low.webp beside it), made from the pages' content.
+    // Spec 166 / Spec 193: Spine exports with an authored low atlas (-l.atlas + -l.webp) keep their authored low pages;
+    // classic single-atlas exports get an auto-generated half-size copy (name--low.webp beside each page).
     if (entry.kind === "spine") {
+      if (entry.lowAtlas) {
+        if (check) {
+          for (const authored of [entry.lowAtlas, ...(entry.low ?? [])]) {
+            if (!tracked.has(authored)) problems.push(`${authored} is not tracked (Pages ships tracked files only)`);
+          }
+        }
+        continue;
+      }
       const lows = entry.textures.map((texture) => lowCopyPath(texture));
       const source = spinePagesSource(entry);
       const stale = previous[id]?.lowSource !== source || lows.some((low) => !fs.existsSync(path.join(ROOT, low)));
@@ -154,7 +163,9 @@ function render(registry) {
     const fields = entry.kind === "spine"
       ? [`kind: "spine"`, `json: ${JSON.stringify(entry.json)}`, `atlas: ${JSON.stringify(entry.atlas)}`,
         `textures: Object.freeze(${JSON.stringify(entry.textures)})`,
-        ...(entry.low ? [`low: Object.freeze(${JSON.stringify(entry.low)})`, `lowSource: ${JSON.stringify(entry.lowSource)}`] : [])]
+        ...(entry.lowAtlas ? [`lowAtlas: ${JSON.stringify(entry.lowAtlas)}`] : []),
+        ...(entry.low ? [`low: Object.freeze(${JSON.stringify(entry.low)})`,
+          ...(entry.lowSource ? [`lowSource: ${JSON.stringify(entry.lowSource)}`] : [])] : [])]
       : [`kind: ${JSON.stringify(entry.kind)}`, `path: ${JSON.stringify(entry.path)}`,
         ...(entry.width ? [`width: ${entry.width}`, `height: ${entry.height}`] : []),
         ...(entry.low ? [`low: ${JSON.stringify(entry.low)}`, `lowSource: ${JSON.stringify(entry.lowSource)}`] : [])];

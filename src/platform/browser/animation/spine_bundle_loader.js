@@ -30,6 +30,7 @@ export class SpineBundleLoader {
   load(descriptor, { priority = "interactive", pages: quality = "full" } = {}) {
     const files = this.#assets.spineOf(descriptor.asset);
     const useLow = quality === "low" && Array.isArray(files.lowTextures);
+    const initialAtlas = useLow && files.lowAtlas ? files.lowAtlas : files.atlas;
     const interests = [];
     let released = false;
     const request = (key, load) => {
@@ -38,8 +39,8 @@ export class SpineBundleLoader {
       if (released) interest.release();
       return interest.result;
     };
-    const pages = request(`text:${files.atlas}`, (token) => this.#transport.loadText(files.atlas, token))
-      .then((outcome) => this.#loadPages(files, outcome, request, useLow));
+    const pages = request(`text:${initialAtlas}`, (token) => this.#transport.loadText(initialAtlas, token))
+      .then((outcome) => this.#loadPages(files, outcome, request, useLow, initialAtlas));
     const skeleton = request(`json:${files.skeleton}`, (token) => this.#transport.loadJson(files.skeleton, token));
     const result = Promise.all([pages, skeleton]).then(([pagesOutcome, skeletonOutcome]) => {
       if (pagesOutcome.status !== "ready") return pagesOutcome;
@@ -73,10 +74,16 @@ export class SpineBundleLoader {
         }),
       };
     });
-    const upgrade = () => pages.then((outcome) => (outcome.status === "ready" && outcome.low
-      ? this.#loadPages(files, { status: "ready", payload: outcome.atlasText }, request, false)
-        .then((full) => (full.status === "ready" ? { status: "ready", pages: full.pages } : full))
-      : { status: "none" }));
+    const upgrade = () => pages.then((outcome) => {
+      if (outcome.status !== "ready" || !outcome.low) return { status: "none" };
+      const fullAtlas = files.lowAtlas
+        ? request(`text:${files.atlas}`, (token) => this.#transport.loadText(files.atlas, token))
+        : Promise.resolve({ status: "ready", payload: outcome.atlasText });
+      return fullAtlas.then((atlasOutcome) => this.#loadPages(files, atlasOutcome, request, false, files.atlas))
+        .then((full) => (full.status === "ready"
+          ? { status: "ready", atlasText: full.atlasText, atlas: full.atlas, pages: full.pages }
+          : full));
+    });
     return {
       pages,
       result,
@@ -88,8 +95,7 @@ export class SpineBundleLoader {
     };
   }
 
-  async #loadPages(files, outcome, request, useLow) {
-    const atlasFile = files.atlas;
+  async #loadPages(files, outcome, request, useLow, atlasFile = files.atlas) {
     if (outcome.status !== "ready") {
       return SpineBundleLoader.#failure(outcome.status === "cancelled" ? "cancelled" : "atlas-failed", outcome.error);
     }
@@ -101,9 +107,9 @@ export class SpineBundleLoader {
     }
     const directory = atlasFile.slice(0, atlasFile.lastIndexOf("/") + 1);
     const loads = atlas.pages.map((page) => {
-      const full = `${directory}${page.name}`;
-      const index = files.textures.indexOf(full);
-      const url = useLow && index >= 0 && files.lowTextures[index] ? files.lowTextures[index] : full;
+      const named = `${directory}${page.name}`;
+      const index = files.textures.indexOf(named);
+      const url = useLow && !files.lowAtlas && index >= 0 && files.lowTextures[index] ? files.lowTextures[index] : named;
       return request(`image:${url}`, (token) => this.#transport.loadImage(url, token));
     });
     const settled = await Promise.all(loads);

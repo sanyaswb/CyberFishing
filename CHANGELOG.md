@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.111 - Assets & Smart Loader: gas mask Spine (-l/-h), WebP filter icons, SVG empty slot (spec 193 stage A, TK-428)
+
+- Converted the three gas-mask filter icons to WebP (~52–88 KB, masters archived in `asset-sources/`), extracted upright `gas-mask--1.webp` from `gasmask--1-h.atlas`, and switched the empty gas-mask equipment slot to the new `#gas-mask` sprite symbol (old `gas-mask.svg` archived).
+- Added dual-atlas progressive Spine (`-l.atlas`/`-l.webp` first → `-h.atlas`/`-h.webp` upgrade) to `asset_registry_sync`, `assets-sync`, `SpineBundleLoader`, and the smart loader (`GameAssetPreloadFacade`, `asset_load_plan.js`).
+
 ## v0.52.110 - HUD: enlarge gas mask icon inside circle with minimal padding (TK-427.3)
 
 - Expanded the `gas-mask` symbol in `assets/ui/inventory-sections.svg` to fill its 24×24 viewBox and enlarged `.hud-indicator--gas-mask .hud-indicator__icon` to `86%` in `hud-indicator.css` so the icon sits tightly in the HUD circle with minimal padding.
@@ -39,7 +44,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.102 - Fight: 60 % less garbage per step, down to ~35 KB (spec 192 stage B, TK-423)
 
 - A fight step now allocates ~33–36 KB instead of ~82–91 KB (−74 % since start of spec 192): the pipeline orchestrator, line system, pole sector, fish/rod motion, rod pull/control, retrieve, drag, pressure/fatigue and tackle stress reuse their records instead of building new objects and closures every step. The fight plays exactly as before.
-
-## v0.52.101 - Fight: a third less garbage per step (spec 192 stage A, TK-422)
-
-- A fight step now allocates about a third less memory (about 85 KB instead of 130 KB): the fish's stamina frame, the weakest tackle part and the fish's forces reuse their records instead of building new ones every step. This should mean fewer garbage-collection pauses in a fight. The fight plays exactly as before.

@@ -64,16 +64,29 @@ export function collectAssets(files, atlasTextures = {}) {
   const packaged = new Set();
   for (const file of byPath.values()) {
     if (extensionOf(file.path) !== "json") continue;
-    const atlasPath = file.path.replace(/\.json$/u, ".atlas");
-    if (!byPath.has(atlasPath)) continue;
+    // Classic single-atlas Spine (<name>.atlas) or dual-atlas progressive Spine (<name>-h.atlas + <name>-l.atlas, spec 193).
+    const plainAtlas = file.path.replace(/\.json$/u, ".atlas");
+    const highAtlas = file.path.replace(/\.json$/u, "-h.atlas");
+    const atlasPath = byPath.has(plainAtlas) ? plainAtlas : (byPath.has(highAtlas) ? highAtlas : null);
+    if (!atlasPath) continue;
+    const lowCandidate = atlasPath === highAtlas ? file.path.replace(/\.json$/u, "-l.atlas") : null;
+    const lowAtlas = lowCandidate && byPath.has(lowCandidate) ? lowCandidate : null;
     const directory = file.path.slice(0, file.path.lastIndexOf("/") + 1);
     const textures = (atlasTextures[atlasPath] ?? []).map((name) => `${directory}${name}`);
     const missing = textures.find((texture) => !byPath.has(texture));
     if (missing) throw new Error(`${atlasPath} names ${missing}, which is not a tracked asset`);
-    const parts = [file, byPath.get(atlasPath), ...textures.map((texture) => byPath.get(texture))];
+    const low = lowAtlas ? (atlasTextures[lowAtlas] ?? []).map((name) => `${directory}${name}`) : null;
+    if (low) {
+      const missingLow = low.find((texture) => !byPath.has(texture));
+      if (missingLow) throw new Error(`${lowAtlas} names ${missingLow}, which is not a tracked asset`);
+    }
+    const parts = [file, byPath.get(atlasPath), ...textures.map((texture) => byPath.get(texture)),
+      ...(lowAtlas ? [byPath.get(lowAtlas), ...low.map((texture) => byPath.get(texture))] : [])];
     for (const part of parts) packaged.add(part.path);
-    assets.set(file.path, { kind: "spine", json: file.path, atlas: atlasPath, textures,
-      bytes: parts.reduce((sum, part) => sum + part.bytes, 0), sha256: parts.map((part) => part.sha256).join("+") });
+    const entry = { kind: "spine", json: file.path, atlas: atlasPath, textures,
+      ...(lowAtlas ? { lowAtlas, low } : {}),
+      bytes: parts.reduce((sum, part) => sum + part.bytes, 0), sha256: parts.map((part) => part.sha256).join("+") };
+    assets.set(file.path, entry);
   }
   for (const file of byPath.values()) {
     if (packaged.has(file.path)) continue;

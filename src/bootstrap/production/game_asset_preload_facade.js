@@ -296,9 +296,9 @@ export class GameAssetPreloadFacade {
     if (!this.#warmFile || ids.length === 0) return { status: "ready", ids, error: null };
     if (this.#spineAvailable && await this.#spineAvailable() !== true) return { status: "ready", ids, error: null };
     const paths = ids.flatMap((id) => {
-      const { skeleton, atlas, textures, lowTextures } = this.#assets.spineOf(id);
-      if (pass === "full") return lowTextures ? textures : [];
-      return [skeleton, atlas, ...(lowTextures ?? textures)];
+      const { skeleton, atlas, textures, lowAtlas, lowTextures } = this.#assets.spineOf(id);
+      if (pass === "full") return lowTextures ? [...(lowAtlas ? [atlas] : []), ...textures] : [];
+      return [skeleton, lowAtlas ?? atlas, ...(lowTextures ?? textures)];
     });
     const results = await Promise.all(paths.map((path) => this.#queue.request({ key: `file:${path}`, priority,
       load: () => this.#warmFile(path) }).result));

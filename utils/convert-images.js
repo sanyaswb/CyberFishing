@@ -287,17 +287,31 @@ async function lowCopies(args) {
     + `Spine pages: half size, WebP ${QUALITY.low.webp}, alpha 50).`);
 }
 
-// A Spine atlas's one region as an upright picture (TK-181: the rod's picture before its export arrives).
+// A Spine atlas's one region (or named --region) as an upright picture (TK-181, spec 193).
 async function spineRegion(args) {
   const atlasFile = projectPath(args.get("--atlas"), "--atlas");
   const output = projectPath(args.get("--output"), "--output");
+  const targetRegion = args.get("--region") || null;
   const size = sizeOf(args, "--size", "1024");
   const quality = qualityOf(args);
   const lines = fs.readFileSync(atlasFile, "utf8").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const bounds = lines.filter((line) => line.startsWith("bounds:"));
-  if (bounds.length !== 1) throw new Error("--spine-region needs an atlas with one region");
-  const [x, y, width, height] = bounds[0].slice("bounds:".length).split(",").map(Number);
-  const rotated = lines.includes("rotate:90");
+  let x; let y; let width; let height; let rotated = false;
+  if (targetRegion) {
+    const start = lines.findIndex((line) => line === targetRegion);
+    if (start < 0) throw new Error(`--spine-region: region "${targetRegion}" not found in ${rel(atlasFile)}`);
+    let boundsLine = null;
+    for (let index = start + 1; index < lines.length && lines[index].includes(":"); index += 1) {
+      if (lines[index].startsWith("bounds:")) boundsLine = lines[index];
+      else if (lines[index] === "rotate:90" || lines[index] === "rotate:true") rotated = true;
+    }
+    if (!boundsLine) throw new Error(`--spine-region: region "${targetRegion}" has no bounds`);
+    [x, y, width, height] = boundsLine.slice("bounds:".length).split(",").map(Number);
+  } else {
+    const bounds = lines.filter((line) => line.startsWith("bounds:"));
+    if (bounds.length !== 1) throw new Error("--spine-region needs an atlas with one region (or pass --region <name>)");
+    [x, y, width, height] = bounds[0].slice("bounds:".length).split(",").map(Number);
+    rotated = lines.includes("rotate:90");
+  }
   // A region stored rotated has its width and height swapped in the page; turning it clockwise makes it upright.
   const region = await sharp(path.join(path.dirname(atlasFile), lines[0]))
     .extract({ left: x, top: y, width: rotated ? height : width, height: rotated ? width : height })

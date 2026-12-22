@@ -25,6 +25,17 @@ const ROOT = path.resolve(__dirname, "../../..");
   assert.deepEqual([...assets.keys()].sort(), ["assets/anim/rod.json", "assets/ui/a.svg"]);
   assert.deepEqual(assets.get("assets/anim/rod.json"), { kind: "spine", json: "assets/anim/rod.json", atlas: "assets/anim/rod.atlas",
     textures: ["assets/anim/rod.webp"], bytes: 30, sha256: "j+a+t" });
+  // Spec 193: dual-atlas Spine package (<name>.json + <name>-h.atlas + <name>-l.atlas) is one spine asset with authored low pages.
+  const dual = collectAssets([
+    file("assets/items/gas-masks/m/m.json", "j"), file("assets/items/gas-masks/m/m-h.atlas", "ah"),
+    file("assets/items/gas-masks/m/m-h.webp", "th"), file("assets/items/gas-masks/m/m-l.atlas", "al"),
+    file("assets/items/gas-masks/m/m-l.webp", "tl"),
+  ], { "assets/items/gas-masks/m/m-h.atlas": ["m-h.webp"], "assets/items/gas-masks/m/m-l.atlas": ["m-l.webp"] });
+  assert.deepEqual([...dual.keys()], ["assets/items/gas-masks/m/m.json"]);
+  assert.deepEqual(dual.get("assets/items/gas-masks/m/m.json"), { kind: "spine", json: "assets/items/gas-masks/m/m.json",
+    atlas: "assets/items/gas-masks/m/m-h.atlas", textures: ["assets/items/gas-masks/m/m-h.webp"],
+    lowAtlas: "assets/items/gas-masks/m/m-l.atlas", low: ["assets/items/gas-masks/m/m-l.webp"],
+    bytes: 50, sha256: "j+ah+th+al+tl" });
   assert.throws(() => collectAssets([file("assets/a/x.json", "j"), file("assets/a/x.atlas", "a")], { "assets/a/x.atlas": ["x.webp"] }),
     /names assets\/a\/x\.webp, which is not a tracked asset/u);
 
@@ -108,13 +119,18 @@ const ROOT = path.resolve(__dirname, "../../..");
   assert(Object.keys(ASSET_REGISTRY).length >= 100 && Object.isFrozen(ASSET_REGISTRY));
   assert.equal(ASSET_REGISTRY["animations.rods.bamboo-rod-v1"].kind, "spine", "the rod's Spine export is one asset");
   assert.equal(ASSET_REGISTRY["animations.boats.boat-lvl--3"].kind, "spine", "the boat's Spine export is one asset");
-  // TK-250: every Spine export lies in assets/animations/<type>/, and that folder holds Spine exports only.
+  // TK-250 / spec 193: scene Spine exports lie in assets/animations/<type>/; item Spine exports lie in assets/items/<type>/<item>/.
   const spineFiles = new Set(Object.values(ASSET_REGISTRY).filter((entry) => entry.kind === "spine")
-    .flatMap((entry) => [entry.json, entry.atlas, ...entry.textures, ...(entry.low ?? [])]));
-  // Spec 166: every Spine atlas page has a tracked half-size copy (each side rounded up), made from the pages' content.
+    .flatMap((entry) => [entry.json, entry.atlas, ...(entry.lowAtlas ? [entry.lowAtlas] : []), ...entry.textures, ...(entry.low ?? [])]));
+  // Spec 166 / spec 193: every Spine atlas page has a tracked low copy — either auto-generated half-size or an authored -l atlas.
   const sharp = require(require.resolve("sharp", { paths: [ROOT] }));
   for (const entry of Object.values(ASSET_REGISTRY).filter((spine) => spine.kind === "spine")) {
     assert.equal(entry.low?.length, entry.textures.length, `${entry.json} has a copy of every page`);
+    if (entry.lowAtlas) {
+      assert(folders.includes(entry.lowAtlas), `${entry.lowAtlas} is tracked`);
+      for (const low of entry.low) assert(folders.includes(low), `${low} is tracked`);
+      continue;
+    }
     assert.equal(entry.lowSource, entry.sha256.split("+").slice(2).join("+"), `${entry.json}: copies made from its current pages`);
     for (let index = 0; index < entry.textures.length; index += 1) {
       const page = await sharp(path.join(ROOT, entry.textures[index])).metadata();
@@ -123,8 +139,8 @@ const ROOT = path.resolve(__dirname, "../../..");
       assert(folders.includes(entry.low[index]), `${entry.low[index]} is tracked`);
     }
   }
-  assert.deepEqual([...spineFiles].filter((tracked) => !/^assets\/animations\/[^/]+\/[^/]+$/u.test(tracked)), [],
-    "Spine exports lie in assets/animations/<type>/ (TK-250)");
+  assert.deepEqual([...spineFiles].filter((tracked) => !/^assets\/(?:animations\/[^/]+\/[^/]+|items\/[^/]+\/[^/]+\/[^/]+)$/u.test(tracked)), [],
+    "Spine exports lie in assets/animations/<type>/ or assets/items/<type>/<item>/ (TK-250, spec 193)");
   assert.deepEqual(folders.filter((tracked) => tracked.startsWith("assets/animations/") && !spineFiles.has(tracked)), [],
     "assets/animations/ holds Spine exports only (TK-250)");
   const lows = Object.values(ASSET_REGISTRY).filter((entry) => entry.kind === "image" && entry.low);

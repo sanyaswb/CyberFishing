@@ -14,7 +14,6 @@ const ICONS = Object.freeze({
   cargo: "ui.inventory.chum",
   battery: "ui.inventory.battery",
   delivery: "ui.inventory.boat",
-  gasMask: "ui.inventory.gas-mask",
   filter: "ui.inventory.gas-filter",
   drink: "ui.inventory.drink",
   radio: "ui.inventory.radio",
@@ -22,8 +21,8 @@ const ICONS = Object.freeze({
   weight: "ui.inventory.weight",
 });
 
-// TK-238: compartments drawn with a sections sprite symbol: the hook is the one drawing of a hook item without artwork.
-const SYMBOLS = Object.freeze({ tackle: "hook", hook: "hook" });
+// TK-238 / spec 193 D3: compartments drawn with a sections sprite symbol (hook and gas mask use their minimalist outlines).
+const SYMBOLS = Object.freeze({ tackle: "hook", hook: "hook", gasMask: "gas-mask" });
 
 export function inventorySlotIconAsset(slotId) {
   return ICONS[slotId] || "";

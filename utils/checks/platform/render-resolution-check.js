@@ -165,9 +165,12 @@ const ITEM_ART_MAX_SIDE = 1024;
 const KEEPNET_ART_MAX_SIDE = 768;
 const ITEM_ART_MAX_BYTES = 180 * 1024;
 // Owner, TK-250: the rod's scene picture (and its low copy) and its Spine texture page are drawn along the whole rod,
-// 3840 ± 10 px on the long side.
+// 3840 ± 10 px on the long side. Spec 193: multi-part Spine item atlases (*-h.webp / *-l.webp) pack several parts into
+// one sheet (up to 2048 px on the long side, still <= 180 KB).
 const ROD_ART_MAX_SIDE = 3840 + 10;
+const SPINE_ITEM_ATLAS_MAX_SIDE = 2048;
 const ROD_ART = /^assets\/(?:items\/rods\/[^/]+--scene(?:--low)?|animations\/rods\/[^/]+)\.webp$/u;
+const SPINE_ITEM_ATLAS = /^assets\/items\/[^/]+\/[^/]+\/[^/]+-[hl]\.webp$/u;
 
 async function checkItemArt() {
   const sharp = require(require.resolve("sharp", { paths: [ROOT_DIR] }));
@@ -180,6 +183,7 @@ async function checkItemArt() {
     const absolute = path.join(ROOT_DIR, file);
     const { width, height } = await sharp(absolute).metadata();
     const limit = ROD_ART.test(file) ? ROD_ART_MAX_SIDE
+      : SPINE_ITEM_ATLAS.test(file) ? SPINE_ITEM_ATLAS_MAX_SIDE
       : file.startsWith("assets/items/keepnet/") ? KEEPNET_ART_MAX_SIDE : ITEM_ART_MAX_SIDE;
     if (Math.max(width, height) > limit) offenders.push(`${file} is ${width}x${height} (at most ${limit} px)`);
     const bytes = fs.statSync(absolute).size;

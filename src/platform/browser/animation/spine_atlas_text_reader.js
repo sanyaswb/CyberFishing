@@ -45,6 +45,7 @@ export class SpineAtlasTextReader {
   static #pageValue(page, key, values) {
     if (key === "size") [page.width, page.height] = values.map(Number);
     else if (key === "filter") [page.minFilter, page.magFilter] = values;
+    else if (key === "scale") page.scale = Number(values[0]) || 1;
     else if (key === "pma") page.pma = values[0] === "true";
   }
 
