@@ -15,7 +15,7 @@ export class BatteryRuntimeDisplayStatsResolver {
   }
 
   apply(item) {
-    if (item?.itemType !== "battery") return;
+    if (item?.itemType !== "battery" && item?.itemType !== "gas_filter") return;
     const capacityUnits = Number(item?.effectiveStats?.capacityUnits);
     if (!(capacityUnits > 0)) return;
     const percent = Number(

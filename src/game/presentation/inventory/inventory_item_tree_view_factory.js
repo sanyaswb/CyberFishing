@@ -216,8 +216,8 @@ export class InventoryItemTreeViewFactory {
 
   #createDeviceCharge(item) {
     if (
-      // Devices with a battery slot (spec 143): the bait boat and the radio receiver (spec 142), and battery items.
-      !["boat", "chum_delivery", "radio", "battery"].includes(item?.itemType) ||
+      // Devices with a battery slot (spec 143): the bait boat and the radio receiver (spec 142), battery items, and gas filters (spec 185/193).
+      !["boat", "chum_delivery", "radio", "battery", "gas_filter"].includes(item?.itemType) ||
       !this.#deviceChargeProvider
     ) {
       return null;

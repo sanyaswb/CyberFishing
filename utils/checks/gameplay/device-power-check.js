@@ -278,6 +278,29 @@ const liveThumbBattery = thumbnails.create("thumb-battery");
 assert.equal(liveThumbBattery.charge.percent, 40, "battery gets live charge from provider");
 assert.equal(liveThumbBattery.displayStats["Ємність"], "1440", "live battery capacity reflects 40% of 3600 = 1440 units");
 
+// TK-429.1 (review): gas_filter shares the charge capability — both hydrated displayStats and live deviceChargeProvider
+// reflect remaining seconds (not full static capacityUnits) and attach view.charge for cards.
+{
+  const coalHalf = batteryViewFactory.create({ instanceId: "gf-h", itemId: "gas_filter_coal", chargeState: { percent: 50 } });
+  assert.equal(coalHalf.displayStats["Час дії, с"], "90", "50% gas_filter_coal displayStats reflects 90 remaining seconds");
+  const filterRepo = new FlatInventoryItemRepository({ items: [
+    { instanceId: "live-ash", itemId: "gas_filter_ash", quantity: 1, chargeState: { percent: 50 },
+      location: InventoryItemLocation.inventory() },
+  ] });
+  const filterDefs = { gas_filter_ash: itemDbInstance.getItemData("gas_filter_ash") };
+  const filterThumbs = new InventoryItemTreeViewFactory({
+    repository: filterRepo,
+    assemblyStates: { get: () => null },
+    profileRegistry: new AssemblyProfileRegistry(ITEM_ASSEMBLY_PROFILE_CONFIG, { itemDefinitionResolver: (id) => filterDefs[id] }),
+    hydrate: (raw) => ({ ...filterDefs[raw.itemId], ...raw, displayStats: { ...filterDefs[raw.itemId].displayStats },
+      effectiveStats: { ...filterDefs[raw.itemId].gameplayStats } }),
+    deviceChargeProvider: (item) => (item?.itemType === "gas_filter" ? { current: 25, maximum: 100 } : null),
+  });
+  const liveAsh = filterThumbs.create("live-ash");
+  assert.equal(liveAsh.charge?.percent, 25, "gas_filter receives live charge from deviceChargeProvider");
+  assert.equal(liveAsh.displayStats["Час дії, с"], "75", "live gas_filter_ash capacity reflects 25% of 300 = 75 s");
+}
+
 // TK-114: battery variants Volt-2 (7200), Volt-3 (10800), Volt-4 (24000)
 assert(ITEM_DB.batteries.battery_volt_2, "battery_volt_2 exists in catalog");
 assert.equal(ITEM_DB.batteries.battery_volt_2.gameplayStats.capacityUnits, 7200, "battery_volt_2 capacity is 7200");

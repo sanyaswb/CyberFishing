@@ -2018,10 +2018,10 @@ export class GameCompositionRoot {
       mountNode: indicatorColumn?.element ?? null });
     if (indicatorColumn) this.#composeStatusBadges({ own, mountNode: indicatorColumn.element, devFlags });
     this.#composeGeigerCounter({ own, environment: systems.env });
-    // A device card's charge is its battery's (null without a battery: no bar); a battery card reads its live charge directly.
+    // A device card's charge is its battery's (null without a battery: no bar); battery and gas_filter cards read live charge directly.
     inventory.setDeviceChargeProvider?.((deviceItem) => {
       const batteryId =
-        deviceItem?.itemType === "battery"
+        deviceItem?.itemType === "battery" || deviceItem?.itemType === "gas_filter"
           ? deviceItem?.instanceId
           : devicePower.batteryOf(deviceItem?.instanceId);
       if (!batteryId) return null;

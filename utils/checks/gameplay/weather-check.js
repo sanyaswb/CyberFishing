@@ -2080,6 +2080,17 @@ const step = (model, seconds, clock = null, dt = 0.1) => {
   runMask(20, true);
   assert.equal(Math.round(left("h")), rest, "the cracked mask stops the other filter, which keeps its rest");
   assert.ok(rest > 0 && left("g") === 0, "the first filter ran out after 3 minutes, the second one had taken over");
+  // TK-429.1 (review): on the exact frame wear cracks the mask to 0, protection starts fading immediately and activeFilterId clears.
+  {
+    const fragile = { instanceId: "mask-fragile", effectiveStats: { durability: 0.01, quality: 3, baseQuality: 3 } };
+    equipped = { gasMask: fragile, gasMaskFilters: [filter("frag-f", 100)] };
+    gasMask.update(0, false);
+    assert.equal(gasMask.protection, 1, "fragile mask starts at full protection before cracking");
+    gasMask.update(100, true);
+    assert.equal(equipped.gasMask.effectiveStats.durability, 0, "wear cracks fragile mask in this single frame");
+    assert.equal(gasMask.activeFilterId, null, "activeFilterId clears on the exact frame the mask cracks");
+    assert.ok(gasMask.protection < 1, `protection begins fading on the cracking frame, got ${gasMask.protection}`);
+  }
   // TK-382.1 (review): the per-frame path allocates no request — one reused object goes to every use, and the filters'
   // readings do not go through consume at all.
   const requests = new Set();

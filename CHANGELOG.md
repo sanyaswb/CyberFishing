@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.115 - Review before push: live gas-filter remaining time and immediate break fade (spec 193, TK-429.1)
+
+- Fixed `gas_filter` remaining seconds never updating in inventory/editor parameters or card charge bars: included `gas_filter` in `BatteryRuntimeDisplayStatsResolver`, `InventoryItemTreeViewFactory.#createDeviceCharge`, and `game_composition_root`'s `deviceChargeProvider`.
+- Fixed `GasMaskProtection.update()` using a pre-wear `working` flag on the exact frame the mask cracks to 0 %: re-checks mask durability after `#wear()` and clears `activeFilterId` immediately when protection ends.
+
 ## v0.52.114 - Inventory cards: cached assembled gas mask snapshot with equipped filters (spec 193, TK-430.1)
 
 - Added `SpineAssemblyThumbnailCache` (lazy-loaded with the item editor, sharing one `SpineBundleLoader` and a single 192×192 offscreen canvas): when a gas mask has equipped filters, its backpack, equipment-slot and editor-tab cards reuse one cached WebP DataURL snapshot (`-l` → `-h`) in their existing `<img>` with zero per-card canvases and zero per-frame work.
@@ -40,8 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Fixed the fight sector and line-radius overlay sliding with the rod's visual sideways offset during a fight: `FightAreaRenderFrameBuilder` now uses `getBaseRodVirtualPos`, matching the stationary physical boundary.
 - Forwarded `poleFightSectorClamped` from `FightPhysicsOrchestrator` through the fight frame to the 2D/WebGL renderers so the clamped sector highlight works when the fish hits the sector edge.
-
-## v0.52.105 - Fight: rod stroke tracks lateral control and pole virtual reel recovery (TK-425)
-
-- Fixed a rod stroke accounting gap: `FightPhysicsOrchestrator` now records the full player-step distance (`beforePull → afterControl`, including lateral rod control) instead of stopping before `rodControl`, so sideways steering on a pole rod without a reel no longer drifts toward `max_distance_reached` before the catch zone.
-- GOD MODE pole virtual reel recovery (`virtualRecoveredMeters`) now also frees rod stroke credit (TK-364).

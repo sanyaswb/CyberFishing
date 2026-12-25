@@ -85,9 +85,13 @@ export class GasMaskProtection {
       this.#power.consume(use);
       this.#wear(mask, dt, settings);
     }
+    // TK-429.1: re-check condition after #wear (which may crack the mask to 0 this frame) and clear activeFilterId if no longer protecting.
+    const currentMask = this.#mask();
+    const stillWorking = Boolean(currentMask) && !isItemBroken(currentMask);
     // Spec 193 D4: when two different live filters are equipped, the stronger one's protection applies while the one
     // with fewer remaining seconds drains first; when no live filter remains, the last protection fades out cleanly.
-    const protecting = working && this.#syncStrongestProtection();
+    const protecting = stillWorking && this.#syncStrongestProtection();
+    if (!protecting) this.#activeFilterId = null;
     const fadeSec = Math.max(0, finiteOr(settings?.breakFadeSec, 10));
     const next = protecting ? 1 : fadeSec > 0 ? Math.max(0, this.#protection - dt / (fadeSec * 1000)) : 0;
     this.#apply(next);
