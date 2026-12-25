@@ -234,6 +234,15 @@ class FakeElement {
     return this.#className;
   }
 
+  // DOM contract: HTMLImageElement.src reflects the "src" content attribute (read by InventoryDomFactory via getAttribute("src")).
+  set src(value) {
+    this.attributes.set("src", String(value ?? ""));
+  }
+
+  get src() {
+    return this.attributes.get("src") || "";
+  }
+
   set textContent(value) {
     this.#textContent = String(value ?? "");
     this.children = [];
@@ -2911,6 +2920,48 @@ class InventoryUiBehaviorCheck {
       "",
       "Empty compartments must keep their translucent grey appearance",
     );
+    // TK-432: mini attachment badges (26..36 CSS px) use --low.webp directly without forcing progressive.request for the full 1024px file.
+    {
+      const registry = new sandbox.AssetRegistry(sandbox.ASSET_REGISTRY);
+      const requested = [];
+      let ready = false;
+      const progressive = {
+        isReady: () => ready,
+        request: (ids) => { requested.push(...ids); return Promise.resolve({ status: "ready" }); },
+      };
+      const badgeDom = new sandbox.InventoryDomFactory(document, { assets: registry, progressive });
+      const badgeRenderer = new sandbox.InventoryAttachmentBadgeRenderer({ domFactory: badgeDom });
+      const filterId = "items.gas-filters.filter--1-icon";
+      const lowPath = registry.lowPathOf(filterId);
+      const fullPath = registry.pathOf(filterId);
+      assert.ok(lowPath && lowPath !== fullPath, "filter icon has a --low.webp copy");
+      const badgeHost = badgeDom.element("div");
+      badgeRenderer.render(badgeHost, [{ empty: false, kind: "filter", iconAsset: filterId, name: "Filter" }]);
+      const badgeImg = this.#findByClass(badgeHost, "inventory-attachment-badge__image");
+      assert.strictEqual(badgeImg.getAttribute("src"), lowPath, "TK-432: badge uses --low.webp before full load");
+      badgeImg.emit("load");
+      assert.deepStrictEqual(requested, [], "TK-432: badge load must not trigger progressive.request for full file");
+      // Even after progressive.isReady is true, badges keep --low.webp so the browser decodes a compact bitmap.
+      ready = true;
+      const readyHost = badgeDom.element("div");
+      badgeRenderer.render(readyHost, [{ empty: false, kind: "filter", iconAsset: filterId, name: "Filter" }]);
+      const readyBadgeImg = this.#findByClass(readyHost, "inventory-attachment-badge__image");
+      assert.strictEqual(readyBadgeImg.getAttribute("src"), lowPath, "TK-432: badge keeps --low.webp even when full is ready");
+      // Error fallback restores full image.
+      readyBadgeImg.emit("error");
+      assert.strictEqual(readyBadgeImg.getAttribute("src"), fullPath, "TK-432: badge falls back to full path on error");
+      // Asset without a low copy (SVG) still uses its path directly.
+      const svgHost = badgeDom.element("div");
+      badgeRenderer.render(svgHost, [{ empty: false, kind: "filter", iconAsset: "ui.inventory.gas-filter", name: "Icon" }]);
+      const svgBadgeImg = this.#findByClass(svgHost, "inventory-attachment-badge__image");
+      assert.strictEqual(svgBadgeImg.getAttribute("src"), registry.pathOf("ui.inventory.gas-filter"));
+      // Default dom.image (inventory-item-card--inventory) keeps progressive --low -> full behavior.
+      ready = false;
+      const cardImg = badgeDom.image(filterId, "");
+      assert.strictEqual(cardImg.getAttribute("src"), lowPath);
+      cardImg.emit("load");
+      assert.deepStrictEqual(requested, [filterId], "normal card image still upgrades via progressive.request");
+    }
     const capacityResolver = new sandbox.InventoryResourceMeterResolver();
     const spool = {
       itemType: "fishing_line",

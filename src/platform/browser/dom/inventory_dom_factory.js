@@ -49,18 +49,33 @@ export class InventoryDomFactory {
 
   // An image by asset id, or null without one. Spec 157 R6: lazy (set before src) so an image of a hidden view, such
   // as the closed inventory, is not requested until it is shown; the asset load plan's third layer warms them.
-  image(assetId, alternativeText = "") {
+  // TK-432: preferLow keeps tiny thumbnails (e.g. 26..36px attachment badges) on the compact --low.webp copy without
+  // triggering progressive.request for the full 1024px file (falling back to full only if --low fails to load).
+  image(assetId, alternativeText = "", { preferLow = false } = {}) {
     const source = this.assetUrl(assetId);
     if (!source) return null;
     const image = this.element("img");
     image.loading = "lazy";
     image.decoding = "async";
-    const low = this.#progressive && !this.#progressive.isReady(assetId) ? this.#assets.lowPathOf(assetId) : null;
-    if (low) this.#showLowFirst(image, assetId, low, source);
-    else image.src = source;
+    if (preferLow) {
+      const low = this.#assets.lowPathOf(assetId);
+      if (low) this.#showLowOnly(image, low, source);
+      else image.src = source;
+    } else {
+      const low = this.#progressive && !this.#progressive.isReady(assetId) ? this.#assets.lowPathOf(assetId) : null;
+      if (low) this.#showLowFirst(image, assetId, low, source);
+      else image.src = source;
+    }
     image.alt = alternativeText;
     image.draggable = false;
     return image;
+  }
+
+  #showLowOnly(image, low, fallback) {
+    image.addEventListener("error", () => {
+      if (image.getAttribute("src") === low) image.src = fallback;
+    }, { once: true });
+    image.src = low;
   }
 
   // Spec 157 R17: the copy shows first (the same proportion, so the box does not move); once it is shown the full file

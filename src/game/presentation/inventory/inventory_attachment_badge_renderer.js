@@ -71,7 +71,9 @@ export class InventoryAttachmentBadgeRenderer {
     }
     if (attachment.rarity) this.#rarityDomAdapter?.apply?.(badge, attachment.rarity);
 
-    const image = this.#dom.image(attachment.iconAsset, "");
+    // TK-432: attachment badges are 26..36 CSS px (~78..108 physical px at DPR 3); keep them on --low.webp (140..256 px)
+    // instead of forcing progressive full-res 1024px downloads and decoding 16x extra pixels per badge.
+    const image = this.#dom.image(attachment.iconAsset, "", { preferLow: true });
     if (image) {
       image.className = "inventory-attachment-badge__image";
       badge.appendChild(image);

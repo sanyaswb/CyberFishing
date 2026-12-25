@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.118 - Inventory: use compact --low.webp for mini attachment badges (TK-432)
+
+- Added `{ preferLow: true }` to `InventoryDomFactory.image()` so tiny attachment badges (`inventory-attachment-badge` in `inventory-attachments--bottom` and side slots, 26–36 CSS px) load existing `--low.webp` copies directly without triggering `progressive.request` for full 1024 px textures (falling back to full only on error).
+
 ## v0.52.117 - Spine gas mask: atlas-matched -l/-h canvas resolution and lossless PNG thumbnails (TK-431)
 
 - Matched canvas resolution in `SpineAssemblyPreviewRenderer` (`360 px` on `-l` → `720 px` on `-h`, 1:1 with `gasmask--1-h.webp`) and `SpineAssemblyThumbnailCache` (`360 px` on `-l` → `512 px` on `-h`) to the active atlas tier instead of capping `-h` at `192 px` / `384–512 px`.
@@ -42,7 +46,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.109 - HUD: remove crack lines overlay from gas mask indicator (TK-427.2)
 
 - Removed the crack SVG overlay (`.hud-indicator__cracks` / `.hud-indicator__crack` / `--cracks-*`) from `GasMaskHudIndicator` and `hud-indicator.css` so the minimalist gas mask icon stays clean; cracks will be implemented later as a fullscreen first-person glass overlay (domain `gasMaskCrackStage` preserved). Broken masks (0 %) keep the danger border via `.hud-indicator--broken`.
-
-## v0.52.108 - HUD: sculpted minimalist gas mask SVG icon (variant 3, TK-427.1)
-
-- Updated the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` to the owner-approved variant 3: smooth dome, tilted oval lenses, prominent central round valve and two compact side filter canisters, with no straps.
