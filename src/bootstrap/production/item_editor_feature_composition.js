@@ -40,7 +40,7 @@ export function composeAssemblyThumbnailCache({ assets, documentRef, windowRef, 
   const owned = sharedLoader ? null : composeAssemblySpineLoader({ assets, windowRef });
   const bundleCache = sharedLoader?.bundleCache ?? owned?.bundleCache;
   if (!bundleCache) return null;
-  const cache = new SpineAssemblyThumbnailCache({ bundleCache, documentRef });
+  const cache = new SpineAssemblyThumbnailCache({ bundleCache, documentRef, urlRef: windowRef?.URL });
   return {
     bind: (image, item) => cache.bind(image, item),
     dispose: () => {

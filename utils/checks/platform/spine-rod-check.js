@@ -1026,10 +1026,12 @@ async function main() {
     await flushMicrotasks();
     assert.equal(first.visual.classList.contains("inventory-item-card__visual--spine-ready"), true, "ready on -l");
     assert.equal(first.visual.children[0].dataset.spineQuality, "low");
+    assert.equal(first.visual.children[0].width, 360, "TK-431: -l preview paints at native 360px");
     assert.equal(drawOps.filter((op) => op.url === "low").length, 2, "mask + left filter drawn from -l");
     resolveUpgrade({ status: "ready", atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "high" }]]) });
     await flushMicrotasks();
     assert.equal(first.visual.children[0].dataset.spineQuality, "full", "upgraded to -h in place");
+    assert.equal(first.visual.children[0].width, 720, "TK-431: -h preview upgrades canvas to 720px (1:1 with -h atlas)");
     assert.equal(drawOps.filter((op) => op.url === "high").length, 2, "mask + left filter redrawn from -h");
     // Re-mounting with 2 filters draws synchronously from cache without a second load call.
     const second = makeCard();
@@ -1039,20 +1041,34 @@ async function main() {
     ] });
     assert.equal(loadCalls, 1, "cached bundle reused without reloading");
     assert.equal(second.visual.children[0].dataset.spineQuality, "full");
+    assert.equal(second.visual.children[0].width, 720, "TK-431: cached -h preview opens directly at 720px");
     assert.equal(drawOps.filter((op) => op.url === "high").length, 5, "mask + both filters drawn synchronously (+3)");
     preview.dispose();
 
-    // TK-430.1: SpineAssemblyThumbnailCache shares ONE offscreen canvas and caches WebP DataURL snapshots across cards.
+    // TK-430.1 & TK-431: SpineAssemblyThumbnailCache shares ONE offscreen canvas (360px on -l -> 512px on -h)
+    // and exports lossless PNG via toBlob + ObjectURL (revoking replaced/disposed URLs) with PNG dataURL fallback.
     const { SpineAssemblyThumbnailCache } = await importSource("src/platform/browser/animation/spine_assembly_thumbnail_cache.js");
     let thumbCanvasCount = 0;
     let thumbLoadCalls = 0;
     let resolveThumbUpgrade = null;
     const thumbOps = [];
+    const blobCalls = [];
+    const canvasSizes = [];
+    const createdUrls = [];
+    const revokedUrls = [];
+    const fakeUrlApi = {
+      createObjectURL: (blob) => {
+        const url = `blob:thumb-${createdUrls.length + 1}-${blob.tag}`;
+        createdUrls.push(url);
+        return url;
+      },
+      revokeObjectURL: (url) => { revokedUrls.push(url); },
+    };
     const thumbDoc = {
       createElement(tag) {
         assert.equal(tag, "canvas");
         thumbCanvasCount += 1;
-        return {
+        const canvas = {
           width: 0,
           height: 0,
           getContext: () => ({
@@ -1064,12 +1080,20 @@ async function main() {
             transform: () => {},
             drawImage: (img) => thumbOps.push(img.url),
           }),
-          toDataURL: (mime) => `data:${mime};base64,${thumbOps.at(-1)}_${thumbOps.length}`,
+          toBlob: (cb, mime) => {
+            blobCalls.push(mime);
+            canvasSizes.push(canvas.width);
+            const tag = `${thumbOps.at(-1)}_${canvas.width}`;
+            Promise.resolve().then(() => cb({ mime, tag }));
+          },
+          toDataURL: (mime) => `data:${mime};base64,${thumbOps.at(-1)}_${canvas.width}`,
         };
+        return canvas;
       },
     };
     const thumbs = new SpineAssemblyThumbnailCache({
       documentRef: thumbDoc,
+      urlRef: fakeUrlApi,
       spineLoader: {
         load() {
           thumbLoadCalls += 1;
@@ -1102,18 +1126,59 @@ async function main() {
     await flushMicrotasks();
     assert.equal(thumbLoadCalls, 1, "one Spine load serves all cards");
     assert.equal(thumbCanvasCount, 1, "one shared offscreen canvas serves all cards");
-    assert.equal(cardImg1.src, cardImg2.src, "cards with identical filters share one cached DataURL");
-    assert(cardImg1.src.startsWith("data:image/webp;base64,low_"), "shows -l snapshot first");
+    assert.equal(cardImg1.src, cardImg2.src, "cards with identical filters share one cached ObjectURL");
+    assert.equal(cardImg1.src, "blob:thumb-1-low_360", "TK-431: -l snapshot renders at 360px via lossless PNG ObjectURL");
+    assert.deepEqual(blobCalls, ["image/png"], "TK-431: lossless image/png (no double lossy WebP compression)");
+    assert.deepEqual(canvasSizes, [360], "TK-431: -l uses 360px canvas");
     resolveThumbUpgrade({ status: "ready", atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "high" }]]) });
+    // Card bound while -h bundle has landed and its async toBlob is still encoding still joins the -h encode.
+    await Promise.resolve();
+    const midUpgradeImg = { src: "static.webp", isConnected: true };
+    assert.equal(thumbs.bind(midUpgradeImg, equippedMask), true);
     await flushMicrotasks();
-    assert.equal(cardImg1.src, cardImg2.src, "both cards upgrade to the same -h DataURL");
-    assert(cardImg1.src.startsWith("data:image/webp;base64,high_"), "upgraded to -h");
+    assert.equal(cardImg1.src, cardImg2.src, "both cards upgrade to the same -h ObjectURL");
+    assert.equal(midUpgradeImg.src, cardImg1.src, "TK-431: card bound mid-encode joins the -h ObjectURL before -l is revoked");
+    assert.equal(cardImg1.src, "blob:thumb-2-high_512", "TK-431: -h snapshot upgrades to 512px lossless PNG ObjectURL");
+    assert.deepEqual(blobCalls, ["image/png", "image/png"], "one -l and one -h encode");
+    assert.deepEqual(canvasSizes, [360, 512], "TK-431: -l 360px -> -h 512px");
+    assert.deepEqual(revokedUrls, ["blob:thumb-1-low_360"], "TK-431: replaced -l ObjectURL is revoked after -h replaces it");
     const opsBeforeCacheHit = thumbOps.length;
     const cardImg3 = { src: "static.webp" };
     assert.equal(thumbs.bind(cardImg3, equippedMask), true);
     assert.equal(cardImg3.src, cardImg1.src, "later cards reuse cached -h snapshot synchronously");
     assert.equal(thumbOps.length, opsBeforeCacheHit, "zero redraw on cache hit");
     thumbs.dispose();
+    assert.deepEqual(revokedUrls, ["blob:thumb-1-low_360", "blob:thumb-2-high_512"], "TK-431: dispose revokes all remaining ObjectURLs");
+
+    // TK-431: fallback without toBlob uses lossless image/png DataURL (never lossy webp).
+    const dataUrlOnlyDoc = {
+      createElement() {
+        const canvas = {
+          width: 0, height: 0,
+          getContext: () => ({ clearRect() {}, save() {}, restore() {}, translate() {}, scale() {}, transform() {}, drawImage() {} }),
+          toDataURL: (mime) => `data:${mime};base64,fallback_${canvas.width}`,
+        };
+        return canvas;
+      },
+    };
+    const fallbackThumbs = new SpineAssemblyThumbnailCache({
+      documentRef: dataUrlOnlyDoc,
+      spineLoader: {
+        load: () => ({
+          result: Promise.resolve({
+            status: "ready",
+            bundle: { skeleton, atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "high" }]]), lowPages: false },
+          }),
+          upgrade: async () => ({ status: "none" }),
+          release() {},
+        }),
+      },
+    });
+    const fbImg = { src: "static.webp", isConnected: true };
+    fallbackThumbs.bind(fbImg, equippedMask);
+    await flushMicrotasks();
+    assert.equal(fbImg.src, "data:image/png;base64,fallback_512", "TK-431: fallback uses lossless PNG at 512px");
+    fallbackThumbs.dispose();
 
     // TK-430.2 (review): failed loads do not wedge preview/thumbnail caches (next attempt retries cleanly),
     // disconnected <img> waiters are skipped, and InventoryAssemblyEditorRenderer mounts Spine preview once per render.
@@ -1165,7 +1230,7 @@ async function main() {
           };
         },
       };
-      const retryThumbs = new SpineAssemblyThumbnailCache({ documentRef: thumbDoc, spineLoader: flakyThumbLoader });
+      const retryThumbs = new SpineAssemblyThumbnailCache({ documentRef: thumbDoc, urlRef: fakeUrlApi, spineLoader: flakyThumbLoader });
       const failedImg = { src: "static.webp", isConnected: true };
       retryThumbs.bind(failedImg, equippedMask);
       await flushMicrotasks();
@@ -1177,7 +1242,7 @@ async function main() {
       await flushMicrotasks();
       assert.equal(thumbAttempt, 2, "thumbnail cache retries after failed load");
       assert.equal(detachedImg.src, "static.webp", "disconnected <img> waiter is skipped");
-      assert(liveImg.src.startsWith("data:image/webp;base64,"), "connected <img> receives retried snapshot");
+      assert(liveImg.src.startsWith("blob:thumb-"), "connected <img> receives retried lossless ObjectURL snapshot");
       retryThumbs.dispose();
 
       // InventoryAssemblyEditorRenderer: mounts assemblyPreviewRenderer ONCE per render (not twice via #renderRootVisual + onTabSelect).
@@ -1255,7 +1320,7 @@ async function main() {
           },
         },
       });
-      const sharedThumbs = new SpineAssemblyThumbnailCache({ bundleCache: sharedCache, documentRef: thumbDoc });
+      const sharedThumbs = new SpineAssemblyThumbnailCache({ bundleCache: sharedCache, documentRef: thumbDoc, urlRef: fakeUrlApi });
       const sharedPreview = new SpineAssemblyPreviewRenderer({ bundleCache: sharedCache, windowRef: { devicePixelRatio: 1, document: fakeDoc } });
       const sImg = { src: "static.webp", isConnected: true };
       const sCard = makeCard();
@@ -1263,7 +1328,7 @@ async function main() {
       sharedPreview.mount(sCard.card, { rootItem: maskDef, sockets: [{ slotId: "filter", slotIndex: 0, item: coalDef }] });
       await flushMicrotasks();
       assert.equal(sharedLoads, 1, "shared bundleCache loads Spine bundle once for both thumbnail cache and editor preview");
-      assert(sImg.src.startsWith("data:image/webp;base64,"), "thumbnail painted from shared -l bundle");
+      assert(sImg.src.startsWith("blob:thumb-"), "thumbnail painted from shared -l bundle");
       assert.equal(sCard.visual.classList.contains("inventory-item-card__visual--spine-ready"), true, "editor preview painted from shared -l bundle");
       rejectUpgrade({ status: "failed", reason: "page-failed" });
       await flushMicrotasks();

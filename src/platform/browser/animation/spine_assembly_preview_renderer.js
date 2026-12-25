@@ -1,9 +1,13 @@
 import { SpineStaticQuadComposer } from "./spine_static_quad_composer.js";
 import { SpineAssemblyBundleCache } from "./spine_assembly_bundle_cache.js";
 
-const DEFAULT_CANVAS_PX = 512;
+// Spec 193 / TK-431: canvas resolution follows the loaded Spine atlas tier so first paint stays light (-l: 360px,
+// ~1:1 with the 285x343 mask region in gasmask--1-l.webp) and the full upgrade renders crisp 1:1 (-h: 720px, ~564x681
+// mask against 569x687 in gasmask--1-h.webp).
+const LOW_CANVAS_PX = 360;
+const FULL_CANVAS_PX = 720;
 
-// Progressive -l -> -h Canvas 2D renderer for Spine item assemblies in the inventory editor (spec 193 D1, D6).
+// Progressive -l -> -h Canvas 2D renderer for Spine item assemblies in the inventory editor (spec 193 D1, D6, TK-431).
 // Draws only when mounted, when equipped attachments change, or when the high-res (-h) atlas arrives: 0 ms/frame at
 // rest, zero extra WebGL contexts, zero rAF loops. Shares a SpineAssemblyBundleCache with card thumbnails when composed.
 export class SpineAssemblyPreviewRenderer {
@@ -61,9 +65,8 @@ export class SpineAssemblyPreviewRenderer {
     const canvas = doc.createElement("canvas");
     canvas.className = "inventory-item-card__canvas";
     canvas.setAttribute("aria-hidden", "true");
-    const size = this.#canvasPixels();
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = LOW_CANVAS_PX;
+    canvas.height = LOW_CANVAS_PX;
     visual.appendChild(canvas);
 
     const extraVisibleSlots = SpineAssemblyPreviewRenderer.resolveActiveSlots(descriptor, sockets);
@@ -95,6 +98,11 @@ export class SpineAssemblyPreviewRenderer {
   }
 
   #paint(mountState, entry) {
+    const targetPx = entry.quality === "low" ? LOW_CANVAS_PX : FULL_CANVAS_PX;
+    if (mountState.canvas.width !== targetPx || mountState.canvas.height !== targetPx) {
+      mountState.canvas.width = targetPx;
+      mountState.canvas.height = targetPx;
+    }
     const ctx = mountState.canvas.getContext?.("2d");
     if (!ctx || !entry.bounds) return;
     const draws = SpineStaticQuadComposer.resolveDraws({
@@ -114,10 +122,5 @@ export class SpineAssemblyPreviewRenderer {
       mountState.visual.classList.add("inventory-item-card__visual--spine-ready");
       mountState.canvas.dataset.spineQuality = entry.quality;
     }
-  }
-
-  #canvasPixels() {
-    const dpr = Math.min(2, Math.max(1, Number(this.#windowRef?.devicePixelRatio) || 1));
-    return Math.round(DEFAULT_CANVAS_PX * (dpr > 1 ? 1 : 0.75));
   }
 }
