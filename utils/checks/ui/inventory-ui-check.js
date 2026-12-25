@@ -2976,6 +2976,52 @@ class InventoryUiBehaviorCheck {
       assert.strictEqual(switchImg.getAttribute("src"), baitLow, "TK-433: auto-switch thumbnail uses --low.webp");
       switchImg.emit("load");
       assert.deepStrictEqual(requested, [], "TK-433: auto-switch thumbnail does not trigger progressive.request");
+
+      // TK-433.1 (review): InventoryUI.setPreferLowShortcutArt(true) must keep the classic backpack button on --low.webp
+      // even when progressive is active (must not leave a stale #showLowFirst load listener that upgrades to full).
+      requested.length = 0;
+      ready = false;
+      const shortcutMount = badgeDom.element("div");
+      const capturedImgs = [];
+      const origCreate = document.createElement.bind(document);
+      document.createElement = (tag) => {
+        const el = origCreate(tag);
+        if (String(tag).toLowerCase() === "img") capturedImgs.push(el);
+        return el;
+      };
+      let shortcutUi = null;
+      try {
+        shortcutUi = sandbox.InventoryUiBootstrap.create({
+          facade: {
+            getViewModel: () => currentView,
+            subscribe: () => () => {},
+          },
+          onAction: () => ({ refresh: false }),
+          mountNode: shortcutMount,
+          buttonMountNode: shortcutMount,
+          documentRef: document,
+          uiSurface: null,
+          assets: registry,
+          progressive,
+          autoMount: true,
+          autoOpen: false,
+        });
+      } finally {
+        document.createElement = origCreate;
+      }
+      const shortcutImg = capturedImgs.find((el) => el.className?.includes("game-toolbar-button__image"));
+      assert.ok(shortcutImg, "InventoryUI creates the backpack shortcut image");
+      shortcutUi.setPreferLowShortcutArt(true);
+      shortcutUi.showShortcutArtwork();
+      const backpackAsset = "items.briefcases.briefcase--1--close";
+      const backpackLow = registry.lowPathOf(backpackAsset);
+      assert.strictEqual(shortcutImg.getAttribute("src"), backpackLow, "TK-433.1: backpack shortcut starts on --low.webp");
+      shortcutImg.emit("load");
+      assert.deepStrictEqual(requested, [], "TK-433.1: backpack shortcut load must not trigger progressive.request when preferLow is on");
+      shortcutUi.setPreferLowShortcutArt(false);
+      assert.strictEqual(shortcutImg.getAttribute("src"), registry.pathOf(backpackAsset),
+        "TK-433.1: toggling preferLow off switches backpack shortcut to full image");
+      shortcutUi.dispose();
     }
     const capacityResolver = new sandbox.InventoryResourceMeterResolver();
     const spool = {

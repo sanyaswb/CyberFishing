@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.120 - Review before push: prevent stale progressive upgrade on classic backpack button (TK-433.1)
+
+- Fixed `InventoryUI.#buildShell()` leaving a `#showLowFirst` `load` listener on `#backpackShortcutImage` that still called `progressive.request` and overwrote `src` with the full 1024 px image even when `useLowShortcutIcons` was `true`.
+- Guarded `InventorySelectorRenderer.showSectionArtwork()`'s initial backpack swap callback against a mid-load `useLowShortcutIcons` toggle.
+
 ## v0.52.119 - UI: compact --low.webp for auto-switch circles and DevTools toggle for toolbar/selector icons (TK-433)
 
 - Switched header bait/chum circles in `UiAutoSwitchRenderer` to `{ preferLow: true }` (`--low.webp` without forcing full-resolution requests); confirmed `RadioHudIndicator` already uses vector SVG `ui.inventory.radio`.
@@ -43,7 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Converted the three gas-mask filter icons to WebP (~52–88 KB, masters archived in `asset-sources/`), extracted upright `gas-mask--1.webp` from `gasmask--1-h.atlas`, and switched the empty gas-mask equipment slot to the new `#gas-mask` sprite symbol (old `gas-mask.svg` archived).
 - Added dual-atlas progressive Spine (`-l.atlas`/`-l.webp` first → `-h.atlas`/`-h.webp` upgrade) to `asset_registry_sync`, `assets-sync`, `SpineBundleLoader`, and the smart loader (`GameAssetPreloadFacade`, `asset_load_plan.js`).
-
-## v0.52.110 - HUD: enlarge gas mask icon inside circle with minimal padding (TK-427.3)
-
-- Expanded the `gas-mask` symbol in `assets/ui/inventory-sections.svg` to fill its 24×24 viewBox and enlarged `.hud-indicator--gas-mask .hud-indicator__icon` to `86%` in `hud-indicator.css` so the icon sits tightly in the HUD circle with minimal padding.

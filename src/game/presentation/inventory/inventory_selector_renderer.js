@@ -154,7 +154,9 @@ export class InventorySelectorRenderer {
       if (keepnet) this.refreshKeepnetArtwork();
       else {
         const target = this.#backpackArt;
+        const version = this.#preferLowArtwork;
         this.#swapOnLoad(symbol, asset, (image) => {
+          if (this.#preferLowArtwork !== version) return;
           (target?.node ?? symbol).replaceWith(image);
           if (target) target.node = image;
         });

@@ -485,10 +485,15 @@ export class InventoryUI {
       "",
       { title: "Відкрити інвентар" },
     );
-    // Spec 157 TK-174: until the game is ready the shortcut shows the sections sprite's backpack symbol; the backpack
-    // art (lazy and not yet in the page, so not requested) replaces it after showShortcutArtwork().
-    const backpackIcon = this.#dom.image(this.#sections.backpackAsset, "");
-    backpackIcon.className = "game-toolbar-button__image";
+    // Spec 157 TK-174 / TK-433.1: until the game is ready the shortcut shows the sections sprite's backpack symbol;
+    // build the <img> directly (without #showLowFirst) so setPreferLowShortcutArt cleanly owns its src without a stale
+    // progressive-upgrade listener firing on load when useLowShortcutIcons is enabled.
+    const backpackIcon = this.#dom.element("img", "game-toolbar-button__image");
+    backpackIcon.loading = "lazy";
+    backpackIcon.decoding = "async";
+    backpackIcon.alt = "";
+    backpackIcon.draggable = false;
+    backpackIcon.src = this.#dom.assetUrl(this.#sections.backpackAsset);
     backpackIcon.setAttribute("aria-hidden", "true");
     this.#backpackShortcutImage = backpackIcon;
     this.#backpackShortcutPlaceholder = this.#dom.svgIcon(this.#sections.iconSpriteAsset, "backpack",
