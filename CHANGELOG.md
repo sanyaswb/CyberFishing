@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.122 - Inventory editor: RMB cancel on selected card and LMB replace on highlighted filled socket (TK-434)
+
+- Included `.inventory-list-item--selected` in `InventoryPickCancelController` so right-clicking (or holding 200 ms on touch) a selected item card in the right inventory list cancels the selection and clears highlighted target sockets.
+- Updated `InventoryEditorTabsRenderer` so clicking a highlighted filled socket tab (`filled && highlighted`) dispatches `ASSEMBLY_SOCKET_ACTIVATE` to replace that socket with the selected item (unhighlighted filled tabs continue to only show parameters per spec 092).
+
 ## v0.52.121 - Release chunk budget: share rod SpineBundleLoader with item-editor (spec 193, TK-430.3)
 
 - Reused `composeRodAnimation`'s `SpineBundleLoader` inside `InventoryUiBootstrap` and `item_editor_feature_composition` instead of importing `AssetLoadQueue`/`BrowserAssetTransport`/`SpineBundleLoader` in the lazy `item-editor` chunk: removes an extra esbuild split chunk so `index.html` stays within the 10-JS-file startup cap (spec 160) and shares one Spine load queue/transport across rod and gas mask.
@@ -42,8 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.113 - Inventory editor: progressive Spine gas mask preview with equipped filters (spec 193 stage C, TK-430)
 
 - Added a lightweight Canvas 2D Spine assembly preview (`SpineStaticQuadComposer`, `SpineAssemblyPreviewRenderer`) loaded lazily with the item editor: renders `gasmask--1.json` in `assembly-root` (`-l` atlas first, seamless upgrade to `-h`), toggling left (`slot 0`) and right (`slot 1`) filter attachments with zero per-frame work and no second WebGL context.
-
-## v0.52.112 - Gas mask filters: 3 rarity tiers, differentiated stats and strongest-filter protection (spec 193 stage B, TK-429)
-
-- Added the 3rd gas-mask filter (`gas_filter_titan`) and gave all three filters green/blue/purple rarity frames (`tier` 2/3/4 on `maxTier` 5), WebP icons, and differentiated stats: 3 min / −50 % rad (`gas_filter_coal`), 5 min / −70 % rad (`gas_filter_ash`), 8 min / −90 % rad (`gas_filter_titan`), with live remaining seconds and resistance stats in the editor and DEV grants/shop.
-- Updated `GasMaskProtection` to drain the live filter with the fewest remaining seconds (instead of percent) while applying the strongest protection among all equipped live filters (G-159).

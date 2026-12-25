@@ -344,6 +344,30 @@ for (const pointerType of ["mouse", "touch"]) {
   if (pointerType === "mouse") {
     assert(down({ button: 2 }).prevented); assert.equal(cancelled, 2, "right-click cancels immediately");
   }
+  // TK-434: right-click or 200ms hold on a selected right-panel inventory card cancels the selection highlight.
+  const selectedWrap = doc.createElement("div"), selectedCard = doc.createElement("button");
+  selectedWrap.classList.add("inventory-list-item", "inventory-list-item--selected");
+  selectedWrap.appendChild(selectedCard);
+  root.appendChild(selectedWrap);
+  const plainWrap = doc.createElement("div"), plainCard = doc.createElement("button");
+  plainWrap.classList.add("inventory-list-item");
+  plainWrap.appendChild(plainCard);
+  root.appendChild(plainWrap);
+  const beforeSelected = cancelled;
+  root.fire("pointerdown", { target: plainCard, pointerType, button: pointerType === "mouse" ? 2 : 0, isPrimary: true,
+    pointerId: 2, clientX: 10, clientY: 10 });
+  timers.advance(250);
+  assert.equal(cancelled, beforeSelected, "unselected inventory card never cancels a pick");
+  root.fire("pointerdown", { target: selectedCard, pointerType, button: 0, isPrimary: true,
+    pointerId: 3, clientX: 10, clientY: 10 });
+  timers.advance(200);
+  assert.equal(cancelled, beforeSelected + 1, "200ms hold on selected inventory card cancels highlight");
+  assert(root.fire("click", { target: selectedCard }).prevented, "hold on selected card consumes its equip click");
+  if (pointerType === "mouse") {
+    assert(root.fire("pointerdown", { target: selectedCard, pointerType, button: 2, isPrimary: true,
+      pointerId: 4, clientX: 10, clientY: 10 }).prevented);
+    assert.equal(cancelled, beforeSelected + 2, "right-click on selected inventory card cancels highlight immediately");
+  }
   const before = cancelled;
   down(); target.remove(); timers.advance(300); assert.equal(cancelled, before, "stale target cannot cancel another selection");
   root.appendChild(target); down(); controller.dispose(); timers.advance(300); assert.equal(cancelled, before);

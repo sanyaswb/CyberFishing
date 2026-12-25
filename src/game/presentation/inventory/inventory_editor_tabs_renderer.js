@@ -86,11 +86,14 @@ export class InventoryEditorTabsRenderer {
     node.dataset.tabKey = tab.key;
     if (tab.kind === "socket") {
       const filled = Boolean(tab.item);
-      node.classList.toggle("inventory-editor-tabs__tab--highlighted", tab.socket.highlighted === true);
+      const highlighted = tab.socket.highlighted === true;
+      node.classList.toggle("inventory-editor-tabs__tab--highlighted", highlighted);
       // Tabs show only the item; its scales live in the parameters (spec 093).
+      // Spec 092: tapping an ordinary filled cell only shows its parameters; when highlighted as a placement target for
+      // a selected inventory item (TK-434), tapping activates the socket to replace its item.
       node.appendChild(this.#items.renderSlot({ ...tab.socket, highlighted: false }, { variant: "socket", showAttachments: false,
         showResourceMeter: false, showTooltip: false,
-        onActivate: filled ? () => this.#showByTap(tab.key) : () => {
+        onActivate: filled && !highlighted ? () => this.#showByTap(tab.key) : () => {
           this.#showByTap(tab.key);
           onSocketActivate?.(tab.socket);
         },

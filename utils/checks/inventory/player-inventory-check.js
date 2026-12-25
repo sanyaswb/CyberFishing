@@ -583,6 +583,48 @@ function checkGasMaskFilterSwap() {
   const filled = () => sockets().map((socket) => socket.item?.instanceId ?? null);
   dispatch({ type: actions.INVENTORY_ITEM_ACTIVATE, instanceId: mask });
   assert.ok(put(filters[0]) && put(filters[1]), "two filters in the mask");
+  // TK-434: with both filter sockets filled, selecting a new filter highlights both sockets; PICK_CANCEL clears it,
+  // and activating the 2nd highlighted socket replaces specifically socket 1 while keeping socket 0 intact.
+  const replacementFilter = inventory.grantCatalogItem("gas_filter_titan").instanceId;
+  const selectResult = dispatch({ type: actions.INVENTORY_ITEM_ACTIVATE, instanceId: replacementFilter });
+  assert.equal(selectResult.success, true, "selecting a replacement filter succeeds");
+  assert.equal(facade.getViewModel().inventory.selectedInstanceId, replacementFilter, "the new filter is selected in the right list");
+  assert.equal(JSON.stringify(sockets().map((socket) => socket.highlighted)), JSON.stringify([true, true]),
+    "both filled filter sockets highlight as replacement targets");
+  assert.equal(dispatch({ type: actions.PICK_CANCEL }).success, true, "PICK_CANCEL succeeds");
+  assert.equal(facade.getViewModel().inventory.selectedInstanceId, "", "PICK_CANCEL clears selected inventory card");
+  assert.equal(JSON.stringify(sockets().map((socket) => socket.highlighted)), JSON.stringify([false, false]),
+    "PICK_CANCEL clears socket highlights");
+  dispatch({ type: actions.INVENTORY_ITEM_ACTIVATE, instanceId: replacementFilter });
+  const secondSocket = sockets()[1];
+  const replaceResult = dispatch({
+    type: actions.ASSEMBLY_SOCKET_ACTIVATE,
+    rootInstanceId: mask,
+    socketId: secondSocket.socketId,
+    slotId: secondSocket.slotId,
+    slotIndex: secondSocket.slotIndex,
+    parentInstanceId: secondSocket.parentInstanceId,
+    listVisible: true,
+  });
+  assert.equal(replaceResult.success, true, "activating highlighted 2nd filter socket replaces its filter");
+  assert.equal(JSON.stringify(sockets().map((socket) => socket.item?.itemId)),
+    JSON.stringify(["gas_filter_coal", "gas_filter_titan"]),
+    "socket 1 now holds the replacement filter while socket 0 keeps its original filter");
+  assert.equal(facade.getViewModel().inventory.selectedInstanceId, "", "selection clears after replacement");
+  assert.equal(JSON.stringify(sockets().map((socket) => socket.highlighted)), JSON.stringify([false, false]),
+    "socket highlights clear after replacement");
+  // Restore filters[1] into socket 1 so the rest of the fishing/radiation swap scenario stays unchanged.
+  dispatch({ type: actions.INVENTORY_ITEM_ACTIVATE, instanceId: filters[1] });
+  const restoreSocket = sockets()[1];
+  dispatch({
+    type: actions.ASSEMBLY_SOCKET_ACTIVATE,
+    rootInstanceId: mask,
+    socketId: restoreSocket.socketId,
+    slotId: restoreSocket.slotId,
+    slotIndex: restoreSocket.slotIndex,
+    parentInstanceId: restoreSocket.parentInstanceId,
+    listVisible: true,
+  });
   assert.equal(dispatch({ type: actions.ASSEMBLY_EQUIP, rootInstanceId: mask }).success, true, "the mask is worn");
   let restricted = false;
   inventory.setFilterSwapRestriction({ isActive: () => restricted });

@@ -15,7 +15,8 @@ export class InventoryPickCancelController {
       for (let node = target; node && node !== root; node = node.parentNode) {
         if (node.classList?.contains("inventory-slot--highlighted") ||
             node.classList?.contains("inventory-editor-tabs__tab--highlighted") ||
-            node.classList?.contains("inventory-toggle__item--highlighted")) return true;
+            node.classList?.contains("inventory-toggle__item--highlighted") ||
+            node.classList?.contains("inventory-list-item--selected")) return true;
       }
       return false;
     };

@@ -3769,6 +3769,37 @@ class InventoryUiBehaviorCheck {
       "a root without cells has one tab",
     );
 
+    // TK-434: selecting a compatible item in the right list highlights filled sockets for replacement.
+    const highlightedEditorView = {
+      ...currentView,
+      panel: {
+        ...currentView.panel,
+        assembly: {
+          ...currentView.panel.assembly,
+          sockets: currentView.panel.assembly.sockets.map((socket) =>
+            socket.slotId === "bait" ? { ...socket, highlighted: true } : socket,
+          ),
+        },
+      },
+      inventory: {
+        ...currentView.inventory,
+        selectedInstanceId: "assembly-bag",
+      },
+    };
+    currentView = highlightedEditorView;
+    ui.render(currentView);
+    const selectedInventoryCard = this.#inventoryCard(ui.rootNode, "assembly-bag");
+    assert.ok(selectedInventoryCard.parentNode.classList.contains("inventory-list-item--selected"),
+      "the selected inventory card carries the selected class");
+    dispatched.length = 0;
+    ui.rootNode.emit("pointerdown", {
+      target: selectedInventoryCard,
+      pointerType: "mouse",
+      button: 2,
+      pointerId: 31,
+    });
+    this.#assertLast(dispatched, { type: sandbox.InventoryActionType.PICK_CANCEL });
+
     const baitSocket = this.#field(ui.rootNode, "bait");
     assert.strictEqual(
       baitSocket.getAttribute("aria-label"),
@@ -3781,7 +3812,18 @@ class InventoryUiBehaviorCheck {
     assert.ok(highlightedTab.contains(baitSocket), "the compatible socket's entire tab is highlighted for replacement");
     assert.ok(this.#findByClass(highlightedTab, "inventory-editor-tabs__highlight"), "a rounded layer covers the whole tab");
 
+    dispatched.length = 0;
     this.#findByClass(baitWell, "inventory-item-card").click();
+    this.#assertLast(dispatched, {
+      type: sandbox.InventoryActionType.ASSEMBLY_SOCKET_ACTIVATE,
+      rootInstanceId: "assembly-active",
+      socketId: "hook[0].bait[0]",
+      slotId: "bait",
+      slotIndex: 0,
+      parentInstanceId: "hook-active",
+      listVisible: false,
+      inlineChoices: true,
+    });
     const editorFeedbackView = { ...currentView,
       equipmentFeedback: { revision: 2, slotId: "bait", instanceId: "bait-active" } };
     ui.render(editorFeedbackView);
@@ -4510,7 +4552,7 @@ class InventoryUiBehaviorCheck {
               parentInstanceId: "hook-active",
               label: "Наживка — гачок 1",
               state: "filled",
-              highlighted: true,
+              highlighted: false,
               item: {
                 instanceId: "bait-active",
                 itemId: "bait-worm",
