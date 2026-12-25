@@ -145,7 +145,9 @@ export class InventoryViewModelFactory {
       Boolean(editingRootInstanceId) &&
       this.#assemblyStates.has(editingRootInstanceId);
     // Spec 163: the backpack's live bait stacks (a view of the keepnet's live baits; no backpack slot, spec 164 Q3).
-    const liveBaitStacks = this.#liveBaitStacks?.stacks() || [];
+    // TK-436: exclude the live bait currently equipped on the single hook from the backpack stack count/cards.
+    const rawLiveBaitStacks = this.#liveBaitStacks?.stacks() || [];
+    const liveBaitStacks = this.#backpackLiveBaitStacks(rawLiveBaitStacks);
     const inventoryContext = {
       mode: uiState.consumableKind ? "consumable" : isAttachmentEditor ? "assembly" : "loadout",
       rootInstanceId: uiState.consumableKind ? this.#equipmentState.getRootInstanceId("tackle") : editingRootInstanceId,
@@ -184,10 +186,12 @@ export class InventoryViewModelFactory {
     const baitSlots = this.#createConsumableSlots("bait", uiState);
     // TK-234: a live bait on the hook counts the live baits of its species that can follow it, not backpack baits.
     const liveBaitReserve = baitSlots.length === 1 && baitSlots[0].liveBait ? baitSlots[0].stock : null;
+    const rawViewedStack = uiState.viewingLiveBaitSpeciesId
+      ? rawLiveBaitStacks.find((stack) => stack.speciesId === uiState.viewingLiveBaitSpeciesId) || null : null;
     const viewedStack = uiState.viewingLiveBaitSpeciesId
-      ? liveBaitStacks.find((stack) => stack.speciesId === uiState.viewingLiveBaitSpeciesId) || null : null;
+      ? liveBaitStacks.find((stack) => stack.speciesId === uiState.viewingLiveBaitSpeciesId) || rawViewedStack : null;
     // TK-240: the stack opens in the item editor like any item: its card is the root, its fish the root's parameters.
-    const stackAction = viewedStack ? this.#liveBaitStackAction(viewedStack) : "none";
+    const stackAction = viewedStack ? this.#liveBaitStackAction(rawViewedStack || viewedStack) : "none";
     const liveBaitStack = viewedStack ? { speciesId: viewedStack.speciesId,
       editor: { root: { ...InventoryViewModelFactory.#liveBaitStackCard(viewedStack), liveBaitFish: viewedStack.fish },
         rootInstanceId: viewedStack.id, sockets: [], parameterItems: [], showEquip: stackAction !== "none", canEquip: true,
@@ -256,11 +260,25 @@ export class InventoryViewModelFactory {
     };
   }
 
+  // TK-436: exclude the live bait currently equipped on the single hook from the backpack stack (4 -> 3; 1 -> hidden
+  // until removed), matching regular baits that split one portion onto the hook.
+  #backpackLiveBaitStacks(rawStacks) {
+    const equippedFishId = this.#liveBaitHook?.preview?.()?.fishId || null;
+    if (!equippedFishId) return rawStacks;
+    const stacks = [];
+    for (const stack of rawStacks) {
+      const fish = (stack.fish || []).filter((entry) => entry.id !== equippedFishId);
+      if (!fish.length) continue;
+      stacks.push(fish.length === stack.fish.length ? stack : { ...stack, count: fish.length, fish });
+    }
+    return stacks;
+  }
+
   // Spec 165 TK-245: the stack panel's button, as a bait's editor: none while this species is the chosen live bait,
   // «Замінити» while the single hook holds a regular bait or another live bait (or this stack's offer waits), otherwise
   // «Спорядити» (with no single hook the command marks the tackle).
   #liveBaitStackAction(stack) {
-    const ids = new Set(stack.fish.map((fish) => fish.id));
+    const ids = new Set((stack.fish || []).map((fish) => fish.id));
     const chosen = this.#liveBaitHook?.preview?.() || null;
     if (chosen && ids.has(chosen.fishId)) return "none";
     const targets = this.#consumableTargets.list("bait");

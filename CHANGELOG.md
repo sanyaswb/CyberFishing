@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.124 - Inventory: exclude equipped live bait from backpack stack count (TK-436)
+
+- Filtered the live bait currently equipped on the single hook (`liveBaitHook.preview().fishId`) out of backpack live-bait stacks in `InventoryViewModelFactory`, so equipping 1 from a stack of 4 updates the backpack stack to 3 (and hides a 1-fish stack until unequipped), matching regular baits without double-subtracting during a cast.
+
 ## v0.52.123 - Inventory editor: trigger clicks and long-presses across the entire tab surface (TK-435)
 
 - Moved click and filled-socket long-press ownership in `InventoryEditorTabsRenderer` onto the whole `.inventory-editor-tabs__tab` element (with `progressHost` anchored on the inner card and `longPressController` injected via `InventoryUiBootstrap` → `composeItemEditorRenderer`), so clicking or holding anywhere on an expanded active or inactive tab triggers its action once.
@@ -44,7 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Fixed `gas_filter` remaining seconds never updating in inventory/editor parameters or card charge bars: included `gas_filter` in `BatteryRuntimeDisplayStatsResolver`, `InventoryItemTreeViewFactory.#createDeviceCharge`, and `game_composition_root`'s `deviceChargeProvider`.
 - Fixed `GasMaskProtection.update()` using a pre-wear `working` flag on the exact frame the mask cracks to 0 %: re-checks mask durability after `#wear()` and clears `activeFilterId` immediately when protection ends.
-
-## v0.52.114 - Inventory cards: cached assembled gas mask snapshot with equipped filters (spec 193, TK-430.1)
-
-- Added `SpineAssemblyThumbnailCache` (lazy-loaded with the item editor, sharing one `SpineBundleLoader` and a single 192×192 offscreen canvas): when a gas mask has equipped filters, its backpack, equipment-slot and editor-tab cards reuse one cached WebP DataURL snapshot (`-l` → `-h`) in their existing `<img>` with zero per-card canvases and zero per-frame work.

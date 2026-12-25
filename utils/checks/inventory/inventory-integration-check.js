@@ -3641,12 +3641,20 @@ vm.runInContext(
         InventoryActionType.INVENTORY_ITEM_ACTIVATE, { instanceId: "live-stack:" + speciesId }) };
   };
   const onEmpty = stackRules([raw("tk245-spare", "hook")]);
+  const stackCardOf = (flow, speciesId) =>
+    flow.facade.getViewModel().inventory.items.find((item) => item.instanceId === "live-stack:" + speciesId) || null;
+  assertIntegration(stackCardOf(onEmpty.flow, "crucian")?.quantity === 2 && stackCardOf(onEmpty.flow, "perch")?.quantity === 1,
+    "before equipping live bait, backpack stacks show all available live baits (TK-436)");
   onEmpty.tap("crucian");
   assertIntegration(onEmpty.live.selected === "f-c1" && onEmpty.hook.pendingFishId === null &&
     onEmpty.cell().item?.isLiveBait && onEmpty.panel().mode === "live-bait-stack" &&
     onEmpty.panel().liveBaitStack.speciesId === "crucian" && onEmpty.panel().liveBaitStack.editor.showEquip === false &&
     onEmpty.flow.facade.getViewModel().inventory.activeCategoryId === "all",
     "an empty single hook takes the stack's first live bait at once and its panel opens (TK-245 B2)");
+  assertIntegration(stackCardOf(onEmpty.flow, "crucian")?.quantity === 1 &&
+    onEmpty.panel().liveBaitStack.editor.root.liveBaitFish.length === 1 &&
+    onEmpty.panel().liveBaitStack.editor.root.liveBaitFish[0].id === "f-c2",
+    "equipping 1 live bait from a stack of 2 decrements the backpack stack card and panel to 1 (TK-436)");
   onEmpty.tap("crucian");
   assertIntegration(onEmpty.live.selected === "f-c1" && onEmpty.hook.pendingFishId === null && !onEmpty.cell().highlighted,
     "the chosen species' stack has nothing to replace: only its panel opens (TK-245 B6)");
@@ -3657,6 +3665,11 @@ vm.runInContext(
   onEmpty.tap("perch");
   assertIntegration(onEmpty.live.selected === "f-p1" && onEmpty.hook.pendingFishId === null && !onEmpty.cell().highlighted,
     "a repeated tap on the offered stack replaces the live bait (TK-245 B3)");
+  assertIntegration(stackCardOf(onEmpty.flow, "perch") === null && stackCardOf(onEmpty.flow, "crucian")?.quantity === 2,
+    "equipping the only perch hides its empty backpack stack and returns the replaced crucian to 2 (TK-436)");
+  onEmpty.hook.clear();
+  assertIntegration(stackCardOf(onEmpty.flow, "perch")?.quantity === 1 && stackCardOf(onEmpty.flow, "crucian")?.quantity === 2,
+    "removing the live bait from the hook restores its stack card in the backpack (TK-436)");
   for (const confirm of ["equip", "back"]) {
     const overBait = stackRules([raw("tk245-worm", "oil_worm_25", 25)]);
     dispatch(overBait.flow, InventoryActionType.INVENTORY_ITEM_ACTIVATE, { instanceId: "tk245-worm" });
