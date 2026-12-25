@@ -454,6 +454,7 @@ export class InventoryUI {
     this.#headerRenderer.dispose?.();
     this.#headerNode = null;
     this.#assemblyRenderer?.dispose?.();
+    this.#itemRenderer?.dispose?.();
     this.#tooltipPresenter.dispose();
     this.#backpackButtonNode.remove();
     this.#surfaceNode.remove();

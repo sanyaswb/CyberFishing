@@ -1114,6 +1114,164 @@ async function main() {
     assert.equal(cardImg3.src, cardImg1.src, "later cards reuse cached -h snapshot synchronously");
     assert.equal(thumbOps.length, opsBeforeCacheHit, "zero redraw on cache hit");
     thumbs.dispose();
+
+    // TK-430.2 (review): failed loads do not wedge preview/thumbnail caches (next attempt retries cleanly),
+    // disconnected <img> waiters are skipped, and InventoryAssemblyEditorRenderer mounts Spine preview once per render.
+    {
+      let attempt = 0;
+      const flakyLoader = {
+        load() {
+          attempt += 1;
+          if (attempt === 1) {
+            return { result: Promise.resolve({ status: "failed", reason: "page-failed" }), upgrade: async () => ({ status: "none" }), release() {} };
+          }
+          return {
+            result: Promise.resolve({
+              status: "ready",
+              bundle: { skeleton, atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "retry-high" }]]), lowPages: false },
+            }),
+            upgrade: async () => ({ status: "none" }),
+            release() {},
+          };
+        },
+      };
+      const retryPreview = new SpineAssemblyPreviewRenderer({ windowRef: { devicePixelRatio: 1, document: fakeDoc }, spineLoader: flakyLoader });
+      const failCard = makeCard();
+      retryPreview.mount(failCard.card, { rootItem: maskDef, sockets: [] });
+      await flushMicrotasks();
+      assert.equal(failCard.visual.classList.contains("inventory-item-card__visual--spine-ready"), false, "failed load stays on static fallback");
+      const retryCard = makeCard();
+      retryPreview.mount(retryCard.card, { rootItem: maskDef, sockets: [] });
+      await flushMicrotasks();
+      assert.equal(attempt, 2, "failed load entry is evicted so next mount retries");
+      assert.equal(retryCard.visual.classList.contains("inventory-item-card__visual--spine-ready"), true, "retry succeeds");
+      retryPreview.dispose();
+
+      // Thumbnail cache: retry after failed load + skip disconnected <img> waiters.
+      let thumbAttempt = 0;
+      const flakyThumbLoader = {
+        load() {
+          thumbAttempt += 1;
+          if (thumbAttempt === 1) {
+            return { result: Promise.resolve({ status: "failed", reason: "page-failed" }), upgrade: async () => ({ status: "none" }), release() {} };
+          }
+          return {
+            result: Promise.resolve({
+              status: "ready",
+              bundle: { skeleton, atlas: highAtlas, pages: new Map([["gasmask--1-h.webp", { url: "thumb-retry" }]]), lowPages: false },
+            }),
+            upgrade: async () => ({ status: "none" }),
+            release() {},
+          };
+        },
+      };
+      const retryThumbs = new SpineAssemblyThumbnailCache({ documentRef: thumbDoc, spineLoader: flakyThumbLoader });
+      const failedImg = { src: "static.webp", isConnected: true };
+      retryThumbs.bind(failedImg, equippedMask);
+      await flushMicrotasks();
+      assert.equal(failedImg.src, "static.webp", "failed load keeps static image");
+      const detachedImg = { src: "static.webp", isConnected: false };
+      const liveImg = { src: "static.webp", isConnected: true };
+      retryThumbs.bind(detachedImg, equippedMask);
+      retryThumbs.bind(liveImg, equippedMask);
+      await flushMicrotasks();
+      assert.equal(thumbAttempt, 2, "thumbnail cache retries after failed load");
+      assert.equal(detachedImg.src, "static.webp", "disconnected <img> waiter is skipped");
+      assert(liveImg.src.startsWith("data:image/webp;base64,"), "connected <img> receives retried snapshot");
+      retryThumbs.dispose();
+
+      // InventoryAssemblyEditorRenderer: mounts assemblyPreviewRenderer ONCE per render (not twice via #renderRootVisual + onTabSelect).
+      const { InventoryAssemblyEditorRenderer } = await importSource("src/game/presentation/inventory/inventory_assembly_editor_renderer.js");
+      let mountCount = 0;
+      const makeDomEl = (tag) => {
+        const classes = new Set();
+        const el = {
+          tag, className: "", children: [], style: {}, dataset: {},
+          classList: { add: (c) => classes.add(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
+          setAttribute: () => {}, addEventListener: () => {},
+          append(...nodes) { for (const n of nodes) if (n) this.children.push(n); },
+          appendChild(n) { if (n) this.children.push(n); return n; },
+          replaceChildren(...nodes) { this.children = nodes.filter(Boolean); },
+        };
+        return el;
+      };
+      const editorDom = {
+        element: (tag) => makeDomEl(tag),
+        button: () => makeDomEl("button"),
+        replaceChildren: (host, ...nodes) => host.replaceChildren(...nodes),
+      };
+      const editor = new InventoryAssemblyEditorRenderer({
+        domFactory: editorDom,
+        itemRenderer: { renderItem: () => makeDomEl("button") },
+        parametersRenderer: { hasParameters: () => true, update: () => {} },
+        rodRemovalRenderer: { render: () => makeDomEl("div") },
+        tabsRenderer: {
+          resetView: () => {},
+          items: () => [],
+          render: (model, { onTabSelect }) => {
+            onTabSelect?.({ kind: "root", item: model.root });
+            return makeDomEl("section");
+          },
+        },
+        assemblyPreviewRenderer: {
+          supports: () => true,
+          mount: () => { mountCount += 1; return true; },
+          detach: () => {},
+          dispose: () => {},
+        },
+      });
+      editor.render({ root: maskDef, sockets: [] });
+      assert.equal(mountCount, 1, "editor mounts Spine preview once per render (no duplicate canvas from #renderRootVisual)");
+      editor.dispose();
+
+      // InventoryItemCardRenderer.dispose() disposes its assemblyThumbnailBinder (covers custom assemblyRenderer callers).
+      const { InventoryItemCardRenderer } = await importSource("src/game/presentation/inventory/inventory_item_card_renderer.js");
+      let binderDisposed = 0;
+      const cardRenderer = new InventoryItemCardRenderer({
+        domFactory: editorDom,
+        attachmentRenderer: { render: () => {} },
+        assemblyThumbnailBinder: { bind: () => false, dispose: () => { binderDisposed += 1; } },
+      });
+      cardRenderer.dispose();
+      assert.equal(binderDisposed, 1, "InventoryItemCardRenderer.dispose releases assemblyThumbnailBinder");
+
+      // Shared SpineAssemblyBundleCache serves both thumbnail cache and editor preview with a single spineLoader.load call,
+      // and clears waiters even when upgrade() fails.
+      const { SpineAssemblyBundleCache } = await importSource("src/platform/browser/animation/spine_assembly_bundle_cache.js");
+      let sharedLoads = 0;
+      let rejectUpgrade = null;
+      const sharedCache = new SpineAssemblyBundleCache({
+        spineLoader: {
+          load() {
+            sharedLoads += 1;
+            return {
+              result: Promise.resolve({
+                status: "ready",
+                bundle: { skeleton, atlas: lowAtlas, pages: new Map([["gasmask--1-l.webp", { url: "shared-low" }]]), lowPages: true },
+              }),
+              upgrade: () => new Promise((resolve) => { rejectUpgrade = resolve; }),
+              release() {},
+            };
+          },
+        },
+      });
+      const sharedThumbs = new SpineAssemblyThumbnailCache({ bundleCache: sharedCache, documentRef: thumbDoc });
+      const sharedPreview = new SpineAssemblyPreviewRenderer({ bundleCache: sharedCache, windowRef: { devicePixelRatio: 1, document: fakeDoc } });
+      const sImg = { src: "static.webp", isConnected: true };
+      const sCard = makeCard();
+      sharedThumbs.bind(sImg, equippedMask);
+      sharedPreview.mount(sCard.card, { rootItem: maskDef, sockets: [{ slotId: "filter", slotIndex: 0, item: coalDef }] });
+      await flushMicrotasks();
+      assert.equal(sharedLoads, 1, "shared bundleCache loads Spine bundle once for both thumbnail cache and editor preview");
+      assert(sImg.src.startsWith("data:image/webp;base64,"), "thumbnail painted from shared -l bundle");
+      assert.equal(sCard.visual.classList.contains("inventory-item-card__visual--spine-ready"), true, "editor preview painted from shared -l bundle");
+      rejectUpgrade({ status: "failed", reason: "page-failed" });
+      await flushMicrotasks();
+      assert.equal(sharedCache.get(maskDef.skin.assembly.animation.asset)?.quality, "low", "failed upgrade keeps working -l bundle");
+      sharedPreview.dispose();
+      sharedThumbs.dispose();
+      sharedCache.dispose();
+    }
   }
   console.log(`Spine rod passed: runtime ${version} (manifest, tracked export), atlas reader, bundle loading through the `
     + "queue (shared jobs, failures, release), scene from the real export (failures, placement, line-tip at setup and full "

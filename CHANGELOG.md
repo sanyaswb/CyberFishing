@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.116 - Review before push: shared Spine assembly bundle cache, single editor mount and lifecycle cleanup (spec 193, TK-430.2)
+
+- Extracted `SpineAssemblyBundleCache` (lazy with `item-editor`, 0 bytes at startup) shared between `SpineAssemblyPreviewRenderer` and `SpineAssemblyThumbnailCache`: one Spine load/parse/bounds pass serves both, failed loads are evicted for retry, waiter lists clear on load/upgrade failure, and disconnected `<img>` waiters are skipped.
+- Eliminated duplicate root card/`<canvas>` creation and double Spine paint on every `InventoryAssemblyEditorRenderer.render()` (tabs already paint the active tab synchronously via `onTabSelect`); wired `InventoryItemCardRenderer.dispose()` into `InventoryUI.dispose()`, added failed dynamic-import recovery in `LazyAssemblyThumbnailBinder`, and fixed multi-page `--region` page tracking in `utils/convert-images.js`.
+
 ## v0.52.115 - Review before push: live gas-filter remaining time and immediate break fade (spec 193, TK-429.1)
 
 - Fixed `gas_filter` remaining seconds never updating in inventory/editor parameters or card charge bars: included `gas_filter` in `BatteryRuntimeDisplayStatsResolver`, `InventoryItemTreeViewFactory.#createDeviceCharge`, and `game_composition_root`'s `deviceChargeProvider`.
@@ -40,8 +45,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.107 - HUD: minimalist gas mask SVG icon without straps (TK-427)
 
 - Redrew the `gas-mask` outline symbol in `assets/ui/inventory-sections.svg` used by the HUD gas-mask indicator: clean symmetric twin-filter silhouette (dome, round eyepieces, central exhale valve, two side filter canisters) with no straps.
-
-## v0.52.106 - Fight overlay: anchor sector and line radius to base rod position and highlight clamped state (TK-426)
-
-- Fixed the fight sector and line-radius overlay sliding with the rod's visual sideways offset during a fight: `FightAreaRenderFrameBuilder` now uses `getBaseRodVirtualPos`, matching the stationary physical boundary.
-- Forwarded `poleFightSectorClamped` from `FightPhysicsOrchestrator` through the fight frame to the 2D/WebGL renderers so the clamped sector highlight works when the fish hits the sector edge.

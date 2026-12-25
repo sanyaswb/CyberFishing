@@ -294,26 +294,37 @@ async function spineRegion(args) {
   const targetRegion = args.get("--region") || null;
   const size = sizeOf(args, "--size", "1024");
   const quality = qualityOf(args);
-  const lines = fs.readFileSync(atlasFile, "utf8").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const rawLines = fs.readFileSync(atlasFile, "utf8").split(/\r?\n/).map((line) => line.trim());
+  let pageName = null;
   let x; let y; let width; let height; let rotated = false;
   if (targetRegion) {
-    const start = lines.findIndex((line) => line === targetRegion);
-    if (start < 0) throw new Error(`--spine-region: region "${targetRegion}" not found in ${rel(atlasFile)}`);
+    let currentPage = null;
+    let expectPage = true;
+    let foundIndex = -1;
+    for (let index = 0; index < rawLines.length; index += 1) {
+      const line = rawLines[index];
+      if (!line) { expectPage = true; continue; }
+      if (expectPage) { currentPage = line; expectPage = false; continue; }
+      if (line === targetRegion) { pageName = currentPage; foundIndex = index; break; }
+    }
+    if (foundIndex < 0 || !pageName) throw new Error(`--spine-region: region "${targetRegion}" not found in ${rel(atlasFile)}`);
     let boundsLine = null;
-    for (let index = start + 1; index < lines.length && lines[index].includes(":"); index += 1) {
-      if (lines[index].startsWith("bounds:")) boundsLine = lines[index];
-      else if (lines[index] === "rotate:90" || lines[index] === "rotate:true") rotated = true;
+    for (let index = foundIndex + 1; index < rawLines.length && rawLines[index] && rawLines[index].includes(":"); index += 1) {
+      if (rawLines[index].startsWith("bounds:")) boundsLine = rawLines[index];
+      else if (rawLines[index] === "rotate:90" || rawLines[index] === "rotate:true") rotated = true;
     }
     if (!boundsLine) throw new Error(`--spine-region: region "${targetRegion}" has no bounds`);
     [x, y, width, height] = boundsLine.slice("bounds:".length).split(",").map(Number);
   } else {
+    const lines = rawLines.filter(Boolean);
+    pageName = lines[0];
     const bounds = lines.filter((line) => line.startsWith("bounds:"));
     if (bounds.length !== 1) throw new Error("--spine-region needs an atlas with one region (or pass --region <name>)");
     [x, y, width, height] = bounds[0].slice("bounds:".length).split(",").map(Number);
     rotated = lines.includes("rotate:90");
   }
   // A region stored rotated has its width and height swapped in the page; turning it clockwise makes it upright.
-  const region = await sharp(path.join(path.dirname(atlasFile), lines[0]))
+  const region = await sharp(path.join(path.dirname(atlasFile), pageName))
     .extract({ left: x, top: y, width: rotated ? height : width, height: rotated ? width : height })
     .rotate(rotated ? 90 : 0).toBuffer();
   await encode(sharp(region).resize(size, size, { fit: "inside", withoutEnlargement: true }), "webp", quality, output);

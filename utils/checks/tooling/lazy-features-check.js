@@ -27,6 +27,7 @@ const LAZY_FEATURE_MODULES = Object.freeze({
     "src/game/presentation/inventory/inventory_editor_tabs_labels.js", "src/game/presentation/inventory/inventory_editor_config.js",
     "src/game/presentation/inventory/inventory_rod_removal_renderer.js",
     "src/platform/browser/animation/spine_static_quad_composer.js",
+    "src/platform/browser/animation/spine_assembly_bundle_cache.js",
     "src/platform/browser/animation/spine_assembly_preview_renderer.js",
     "src/platform/browser/animation/spine_assembly_thumbnail_cache.js"],
   victory: ["src/bootstrap/production/victory_feature_composition.js", "src/game/presentation/screens/victory_window.js",

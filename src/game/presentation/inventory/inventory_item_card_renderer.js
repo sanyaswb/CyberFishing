@@ -36,8 +36,12 @@ export class InventoryItemCardRenderer {
     this.#tooltipPresenter = tooltipPresenter;
     this.#resourceMeterResolver = resourceMeterResolver;
     this.#resourceMeterRenderer = resourceMeterRenderer;
-    // Spec 193 TK-430.1: optional lazy binder ({ bind(image, item) }) for Spine-assembled card thumbnails.
+    // Spec 193 TK-430.1: optional lazy binder ({ bind(image, item), dispose?() }) for Spine-assembled card thumbnails.
     this.#assemblyThumbnailBinder = assemblyThumbnailBinder;
+  }
+
+  dispose() {
+    this.#assemblyThumbnailBinder?.dispose?.();
   }
 
   updateDynamicVisuals(card, item = null) {

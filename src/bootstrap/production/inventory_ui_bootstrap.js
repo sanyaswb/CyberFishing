@@ -335,6 +335,10 @@ class LazyAssemblyThumbnailBinder {
         if (this.#cache) {
           for (const [img, entry] of queued) this.#cache.bind(img, entry);
         }
+      }).catch(() => {
+        // Transient chunk-load error: clear pending DOM refs and allow a subsequent bind to retry.
+        this.#modulePromise = null;
+        this.#pending.length = 0;
       });
     }
     return true;

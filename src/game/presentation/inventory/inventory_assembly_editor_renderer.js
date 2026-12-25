@@ -68,7 +68,12 @@ export class InventoryAssemblyEditorRenderer {
       }));
       return editor;
     }
-    const visual = this.#renderRootVisual(model);
+    // TK-430.2: tabsRenderer.render invokes onTabSelect synchronously for the active tab, so avoid pre-mounting a
+    // duplicate root card/canvas here; fall back to rendering the root visual only when tabsRenderer returns null.
+    const visual = this.#dom.element(
+      "div",
+      "inventory-assembly-editor__visual",
+    );
     workspace.appendChild(visual);
     editor.append(this.#renderActions(model, {
       onEquip,
@@ -97,6 +102,9 @@ export class InventoryAssemblyEditorRenderer {
       },
       { swipeSurfaces: [visual] });
     if (tabs) editor.appendChild(tabs);
+    else if (model.root) {
+      visual.appendChild(this.#renderVisualContent({ kind: "root", item: model.root }, model.root, model));
+    }
     return editor;
   }
 
@@ -113,16 +121,6 @@ export class InventoryAssemblyEditorRenderer {
   // Timer updates refresh every tab page's parameters in place (each cell's item, equal items included).
   updateDynamicVisuals(host, model) {
     for (const item of this.#tabsRenderer.items(model)) this.#parametersRenderer.update(host, item);
-  }
-
-  #renderRootVisual(model) {
-    const visual = this.#dom.element(
-      "div",
-      "inventory-assembly-editor__visual",
-    );
-    if (!model.root) return visual;
-    visual.appendChild(this.#renderVisualContent({ kind: "root", item: model.root }, model.root, model));
-    return visual;
   }
 
   #updateVisual(visual, tab, rootItem, model) {

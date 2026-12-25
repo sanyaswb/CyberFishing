@@ -1,28 +1,41 @@
 import { SpineStaticQuadComposer } from "./spine_static_quad_composer.js";
+import { SpineAssemblyBundleCache } from "./spine_assembly_bundle_cache.js";
 
 const DEFAULT_THUMBNAIL_PX = 192;
 const DEFAULT_MAX_SNAPSHOTS = 16;
 
-// Shared snapshot cache for Spine item assemblies shown in inventory/equipment cards (spec 193 TK-430.1).
+// Shared snapshot cache for Spine item assemblies shown in inventory/equipment cards (spec 193 TK-430.1, TK-430.2).
 // Uses ONE reused offscreen 2D canvas to rasterize each unique (asset, activeSlots) combination once into a compact
 // cached WebP DataURL, then assigns that URL to the card's existing <img> — zero per-card <canvas> nodes, zero
 // per-frame work, zero extra WebGL contexts. Items without equipped attachments keep their static image untouched.
 export class SpineAssemblyThumbnailCache {
-  #spineLoader;
+  #bundleCache;
+  #ownsCache;
   #documentRef;
   #size;
   #maxEntries;
   #canvas = null;
-  #bundles = new Map();
   #snapshots = new Map();
   #waiters = new Map();
+  #subscriptions = new Map();
   #disposed = false;
 
-  constructor({ spineLoader, documentRef = null, size = DEFAULT_THUMBNAIL_PX, maxEntries = DEFAULT_MAX_SNAPSHOTS }) {
-    if (typeof spineLoader?.load !== "function") {
-      throw new TypeError("SpineAssemblyThumbnailCache requires spineLoader");
+  constructor({
+    bundleCache = null,
+    spineLoader = null,
+    documentRef = null,
+    size = DEFAULT_THUMBNAIL_PX,
+    maxEntries = DEFAULT_MAX_SNAPSHOTS,
+  }) {
+    if (bundleCache && typeof bundleCache.request === "function") {
+      this.#bundleCache = bundleCache;
+      this.#ownsCache = false;
+    } else if (typeof spineLoader?.load === "function") {
+      this.#bundleCache = new SpineAssemblyBundleCache({ spineLoader });
+      this.#ownsCache = true;
+    } else {
+      throw new TypeError("SpineAssemblyThumbnailCache requires bundleCache or spineLoader");
     }
-    this.#spineLoader = spineLoader;
     this.#documentRef = documentRef;
     this.#size = Math.max(64, Math.round(Number(size) || DEFAULT_THUMBNAIL_PX));
     this.#maxEntries = Math.max(4, Math.round(Number(maxEntries) || DEFAULT_MAX_SNAPSHOTS));
@@ -59,64 +72,75 @@ export class SpineAssemblyThumbnailCache {
       image.src = cached.url;
       if (cached.quality === "full") return true;
       this.#addWaiter(asset, { image, cacheKey, slots });
+      this.#ensureSubscription(asset);
       return true;
     }
-    const bundle = this.#ensureBundle(asset);
-    if (bundle.atlas && bundle.skeleton && bundle.pages) {
+    const bundle = this.#bundleCache.get(asset);
+    if (bundle) {
       const snapshot = this.#renderSnapshot(cacheKey, bundle, slots);
       if (snapshot) image.src = snapshot.url;
-      if (bundle.quality !== "full") this.#addWaiter(asset, { image, cacheKey, slots });
+      if (bundle.quality !== "full" && bundle.upgrading) {
+        this.#addWaiter(asset, { image, cacheKey, slots });
+        this.#ensureSubscription(asset);
+      }
       return true;
     }
     this.#addWaiter(asset, { image, cacheKey, slots });
+    this.#ensureSubscription(asset);
     return true;
   }
 
   dispose() {
     this.#disposed = true;
+    for (const unsubscribe of this.#subscriptions.values()) unsubscribe?.();
+    this.#subscriptions.clear();
     this.#waiters.clear();
     this.#snapshots.clear();
-    for (const bundle of this.#bundles.values()) {
-      bundle.handle?.release?.();
-    }
-    this.#bundles.clear();
+    if (this.#ownsCache) this.#bundleCache.dispose();
     this.#canvas = null;
   }
 
-  #ensureBundle(asset) {
-    let entry = this.#bundles.get(asset);
-    if (entry) return entry;
-    entry = { asset, skeleton: null, bounds: null, atlas: null, pages: null, quality: "none", handle: null };
-    this.#bundles.set(asset, entry);
-    const handle = this.#spineLoader.load({ asset }, { priority: "interactive", pages: "low" });
-    entry.handle = handle;
-    handle.result.then((outcome) => {
-      if (this.#disposed || this.#bundles.get(asset) !== entry || outcome?.status !== "ready") return;
-      entry.skeleton = outcome.bundle.skeleton;
-      entry.bounds = SpineStaticQuadComposer.measureAllBounds(entry.skeleton);
-      entry.atlas = outcome.bundle.atlas;
-      entry.pages = outcome.bundle.pages;
-      entry.quality = outcome.bundle.lowPages ? "low" : "full";
-      this.#flushWaiters(entry, !outcome.bundle.lowPages);
-      if (outcome.bundle.lowPages) {
-        handle.upgrade().then((upgraded) => {
-          if (this.#disposed || this.#bundles.get(asset) !== entry || upgraded?.status !== "ready") return;
-          if (upgraded.atlas) entry.atlas = upgraded.atlas;
-          entry.pages = upgraded.pages;
-          entry.quality = "full";
-          this.#invalidateLowSnapshots(asset);
-          this.#flushWaiters(entry, true);
-        });
+  #ensureSubscription(asset) {
+    if (this.#subscriptions.has(asset)) return;
+    let active = true;
+    const unsubscribe = this.#bundleCache.request(asset, (event) => {
+      if (this.#disposed) return;
+      if (event.status === "failed" || event.status === "upgrade-failed") {
+        active = false;
+        this.#subscriptions.delete(asset);
+        this.#waiters.delete(asset);
+        return;
+      }
+      if (event.status === "ready" && event.entry) {
+        const done = !event.entry.upgrading;
+        if (done) {
+          active = false;
+          this.#subscriptions.delete(asset);
+        }
+        this.#flushWaiters(event.entry, done);
+        return;
+      }
+      if (event.status === "upgraded" && event.entry) {
+        active = false;
+        this.#subscriptions.delete(asset);
+        this.#invalidateLowSnapshots(asset);
+        this.#flushWaiters(event.entry, true);
       }
     });
-    return entry;
+    if (active) this.#subscriptions.set(asset, unsubscribe);
   }
 
   #addWaiter(asset, waiter) {
+    if (waiter.image.isConnected === false) return;
     let list = this.#waiters.get(asset);
     if (!list) {
       list = [];
       this.#waiters.set(asset, list);
+    } else if (list.length >= 16) {
+      // Prune detached DOM nodes accumulated across rapid re-renders before -h arrives.
+      const connected = list.filter((entry) => entry.image.isConnected !== false);
+      list.length = 0;
+      list.push(...connected);
     }
     list.push(waiter);
   }
@@ -126,6 +150,7 @@ export class SpineAssemblyThumbnailCache {
     if (!list || list.length === 0) return;
     if (clear) this.#waiters.delete(bundle.asset);
     for (const waiter of list) {
+      if (waiter.image.isConnected === false) continue;
       let snapshot = this.#snapshots.get(waiter.cacheKey);
       if (!snapshot || (bundle.quality === "full" && snapshot.quality !== "full")) {
         snapshot = this.#renderSnapshot(waiter.cacheKey, bundle, waiter.slots);

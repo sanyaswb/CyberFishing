@@ -1,23 +1,28 @@
 import { SpineStaticQuadComposer } from "./spine_static_quad_composer.js";
+import { SpineAssemblyBundleCache } from "./spine_assembly_bundle_cache.js";
 
 const DEFAULT_CANVAS_PX = 512;
 
 // Progressive -l -> -h Canvas 2D renderer for Spine item assemblies in the inventory editor (spec 193 D1, D6).
 // Draws only when mounted, when equipped attachments change, or when the high-res (-h) atlas arrives: 0 ms/frame at
-// rest, zero extra WebGL contexts, zero rAF loops. Caches parsed bundles per asset id so tab switches and equips draw
-// synchronously without re-fetching.
+// rest, zero extra WebGL contexts, zero rAF loops. Shares a SpineAssemblyBundleCache with card thumbnails when composed.
 export class SpineAssemblyPreviewRenderer {
-  #spineLoader;
+  #bundleCache;
+  #ownsCache;
   #windowRef;
-  #cache = new Map();
   #activeMount = null;
 
-  // spineLoader: SpineBundleLoader ({ load(descriptor, { priority, pages }) }); windowRef: Window (for devicePixelRatio).
-  constructor({ spineLoader, windowRef = null }) {
-    if (typeof spineLoader?.load !== "function") {
-      throw new TypeError("SpineAssemblyPreviewRenderer requires spineLoader");
+  // Accepts either a shared `bundleCache` (SpineAssemblyBundleCache) or a `spineLoader` (creates an owned cache).
+  constructor({ bundleCache = null, spineLoader = null, windowRef = null }) {
+    if (bundleCache && typeof bundleCache.request === "function") {
+      this.#bundleCache = bundleCache;
+      this.#ownsCache = false;
+    } else if (typeof spineLoader?.load === "function") {
+      this.#bundleCache = new SpineAssemblyBundleCache({ spineLoader });
+      this.#ownsCache = true;
+    } else {
+      throw new TypeError("SpineAssemblyPreviewRenderer requires bundleCache or spineLoader");
     }
-    this.#spineLoader = spineLoader;
     this.#windowRef = windowRef;
   }
 
@@ -62,63 +67,31 @@ export class SpineAssemblyPreviewRenderer {
     visual.appendChild(canvas);
 
     const extraVisibleSlots = SpineAssemblyPreviewRenderer.resolveActiveSlots(descriptor, sockets);
-    const mountState = { asset, visual, canvas, extraVisibleSlots, cancelled: false };
+    const mountState = { asset, visual, canvas, extraVisibleSlots, cancelled: false, unsubscribe: null };
     this.#activeMount = mountState;
 
-    const entry = this.#ensureAsset(asset);
-    if (entry.atlas && entry.skeleton && entry.pages) {
-      this.#paint(mountState, entry);
-    }
+    const ready = this.#bundleCache.get(asset);
+    if (ready) this.#paint(mountState, ready);
+    mountState.unsubscribe = this.#bundleCache.request(asset, (event) => {
+      if (mountState.cancelled || this.#activeMount !== mountState) return;
+      if ((event.status === "ready" || event.status === "upgraded") && event.entry) {
+        this.#paint(mountState, event.entry);
+      }
+    });
     return true;
   }
 
   detach() {
     if (this.#activeMount) {
       this.#activeMount.cancelled = true;
+      this.#activeMount.unsubscribe?.();
       this.#activeMount = null;
     }
   }
 
   dispose() {
     this.detach();
-    for (const entry of this.#cache.values()) {
-      entry.handle?.release?.();
-    }
-    this.#cache.clear();
-  }
-
-  #ensureAsset(asset) {
-    let entry = this.#cache.get(asset);
-    if (entry) return entry;
-    entry = { asset, skeleton: null, bounds: null, atlas: null, pages: null, quality: "none", handle: null };
-    this.#cache.set(asset, entry);
-    const handle = this.#spineLoader.load({ asset }, { priority: "interactive", pages: "low" });
-    entry.handle = handle;
-    handle.result.then((outcome) => {
-      if (this.#cache.get(asset) !== entry || outcome?.status !== "ready") return;
-      entry.skeleton = outcome.bundle.skeleton;
-      entry.bounds = SpineStaticQuadComposer.measureAllBounds(entry.skeleton);
-      entry.atlas = outcome.bundle.atlas;
-      entry.pages = outcome.bundle.pages;
-      entry.quality = outcome.bundle.lowPages ? "low" : "full";
-      this.#repaintIfActive(entry);
-      if (outcome.bundle.lowPages) {
-        handle.upgrade().then((upgraded) => {
-          if (this.#cache.get(asset) !== entry || upgraded?.status !== "ready") return;
-          if (upgraded.atlas) entry.atlas = upgraded.atlas;
-          entry.pages = upgraded.pages;
-          entry.quality = "full";
-          this.#repaintIfActive(entry);
-        });
-      }
-    });
-    return entry;
-  }
-
-  #repaintIfActive(entry) {
-    const current = this.#activeMount;
-    if (!current || current.cancelled || current.asset !== entry.asset) return;
-    this.#paint(current, entry);
+    if (this.#ownsCache) this.#bundleCache.dispose();
   }
 
   #paint(mountState, entry) {
