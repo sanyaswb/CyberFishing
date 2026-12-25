@@ -123,6 +123,11 @@
   padding: var(--inventory-editor-tab-inset);
   border-radius: var(--inventory-panel-radius);
   background: var(--inventory-equipment-cell);
+  cursor: pointer;
+}
+
+.inventory-editor-tabs__tab.inventory-press--fired .inventory-item-card {
+  filter: brightness(1.32);
 }
 
 .inventory-editor-tabs__tab--highlighted {

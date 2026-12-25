@@ -11,6 +11,7 @@ export class InventoryEditorTabsRenderer {
   #swipe;
   #rowScroll;
   #labels;
+  #longPress;
   #longPressDurationMs;
   #scrollAligner;
   #rootKey = null;
@@ -18,7 +19,7 @@ export class InventoryEditorTabsRenderer {
   #current = null;
 
   constructor({ domFactory, resolver, itemRenderer, parametersRenderer, swipeController, rowScrollController, labels,
-    longPressDurationMs, scrollAligner }) {
+    longPressController = null, longPressDurationMs, scrollAligner }) {
     this.#dom = domFactory;
     this.#resolver = resolver;
     this.#items = itemRenderer;
@@ -26,6 +27,7 @@ export class InventoryEditorTabsRenderer {
     this.#swipe = swipeController;
     this.#rowScroll = rowScrollController;
     this.#labels = labels;
+    this.#longPress = longPressController;
     this.#longPressDurationMs = longPressDurationMs;
     this.#scrollAligner = scrollAligner;
   }
@@ -38,6 +40,14 @@ export class InventoryEditorTabsRenderer {
   // A newly opened editor starts on its root item, even one viewed before.
   resetView() {
     this.#rootKey = null;
+  }
+
+  dispose() {
+    if (!this.#current) return;
+    for (const surface of this.#current.surfaces) this.#swipe.detach(surface);
+    this.#rowScroll.detach(this.#current.row);
+    for (const unbind of this.#current.unbinders) unbind();
+    this.#current = null;
   }
 
   // swipeSurfaces: more elements whose horizontal swipe switches the page (the editor's preview).
@@ -59,51 +69,65 @@ export class InventoryEditorTabsRenderer {
     const panel = this.#dom.element("div", "inventory-editor-tabs__panel");
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", this.#labels.panel);
-    const tabNodes = tabs.map((tab) => this.#renderTab(tab, { onSocketActivate, onSocketLongPress, onWarning, inlineChoices }));
+    if (this.#current) {
+      for (const surface of this.#current.surfaces) this.#swipe.detach(surface);
+      this.#rowScroll.detach(this.#current.row);
+      for (const unbind of this.#current.unbinders) unbind();
+    }
+    const unbinders = [];
+    const tabNodes = tabs.map((tab) => this.#renderTab(tab, { onSocketActivate, onSocketLongPress, onWarning, inlineChoices, unbinders }));
     const pages = tabs.map((tab) => this.#renderPage(tab));
     row.append(...tabNodes);
     panel.append(...pages);
     row.addEventListener("keydown", (event) => this.#key(event));
     block.append(row, panel);
-    if (this.#current) {
-      for (const surface of this.#current.surfaces) this.#swipe.detach(surface);
-      this.#rowScroll.detach(this.#current.row);
-    }
     const surfaces = [panel, ...swipeSurfaces];
     for (const surface of surfaces) {
       this.#swipe.attach(surface, { pageCount: tabs.length, getIndex: () => this.#activeIndex(),
         onSelect: (index) => this.#select(this.#current.tabs[index].key) });
     }
     this.#rowScroll.attach(row);
-    this.#current = { tabs, tabNodes, pages, row, panel, surfaces, onSocketItemActivate, onWarning, onTabSelect,
+    this.#current = { tabs, tabNodes, pages, row, panel, surfaces, unbinders, onSocketItemActivate, onWarning, onTabSelect,
       candidateKey: null, candidates: null };
     this.#apply();
     return block;
   }
 
-  #renderTab(tab, { onSocketActivate, onSocketLongPress, onWarning, inlineChoices }) {
+  #renderTab(tab, { onSocketActivate, onSocketLongPress, onWarning, inlineChoices, unbinders }) {
     const node = this.#dom.element("div", `inventory-editor-tabs__tab inventory-editor-tabs__tab--${tab.kind}`);
     node.dataset.tabKey = tab.key;
     if (tab.kind === "socket") {
       const filled = Boolean(tab.item);
       const highlighted = tab.socket.highlighted === true;
+      const isBlocked = !filled && ["locked", "unavailable"].includes(tab.socket.state);
       node.classList.toggle("inventory-editor-tabs__tab--highlighted", highlighted);
-      // Tabs show only the item; its scales live in the parameters (spec 093).
       // Spec 092: tapping an ordinary filled cell only shows its parameters; when highlighted as a placement target for
       // a selected inventory item (TK-434), tapping activates the socket to replace its item.
-      node.appendChild(this.#items.renderSlot({ ...tab.socket, highlighted: false }, { variant: "socket", showAttachments: false,
-        showResourceMeter: false, showTooltip: false,
-        onActivate: filled && !highlighted ? () => this.#showByTap(tab.key) : () => {
-          this.#showByTap(tab.key);
-          onSocketActivate?.(tab.socket);
-        },
-        onLongPress: filled ? () => onSocketLongPress?.(tab.socket) : null,
-        longPressDurationMs: this.#longPressDurationMs,
-        // Inline: no stock still opens the page with the shop stub. Locked prerequisites, and every unavailable cell
-        // beside the item list, retain their warning.
-        onUnavailable: (warning) => tab.socket.canSelectCompatibleItem && inlineChoices()
-          ? this.#showByTap(tab.key) : onWarning?.(warning) }));
-      if (tab.socket.highlighted) {
+      // Inline: no stock still opens the page with the shop stub. Locked prerequisites, and every unavailable cell
+      // beside the item list, retain their warning.
+      const activate = isBlocked
+        ? () => (tab.socket.canSelectCompatibleItem && inlineChoices() ? this.#showByTap(tab.key) : onWarning?.(tab.socket.warning))
+        : filled && !highlighted
+          ? () => this.#showByTap(tab.key)
+          : () => {
+              this.#showByTap(tab.key);
+              onSocketActivate?.(tab.socket);
+            };
+      // Tabs show only the item; its scales live in the parameters (spec 093).
+      // TK-435: the entire tab surface owns clicks and filled-cell long-presses (including the expanded active tab's
+      // free width and padding), while the progress indicator stays centered over the item card.
+      const field = this.#items.renderSlot({ ...tab.socket, highlighted: false }, {
+        variant: "socket", showAttachments: false, showResourceMeter: false, showTooltip: false,
+      });
+      node.appendChild(field);
+      const card = filled ? this.#firstCard(field) : null;
+      this.#bindTabInteraction(node, {
+        onActivate: activate,
+        onLongPress: filled && onSocketLongPress ? () => onSocketLongPress(tab.socket) : null,
+        progressHost: card || node,
+        unbinders,
+      });
+      if (highlighted) {
         const highlight = this.#dom.element("span", "inventory-editor-tabs__highlight");
         highlight.setAttribute("aria-hidden", "true");
         node.appendChild(highlight);
@@ -112,12 +136,36 @@ export class InventoryEditorTabsRenderer {
     }
     // TK-249.2: root and view tabs represent cells (variant "socket"), showing an equipped item's switcherIconAsset when present.
     const card = this.#items.renderItem(tab.item, { variant: "socket", showAttachments: false, showMetadata: false,
-      showResourceMeter: false, showTooltip: false, equippedArt: true, onActivate: () => this.#showByTap(tab.key) });
+      showResourceMeter: false, showTooltip: false, equippedArt: true });
     const name = tab.label || tab.item?.name || "Предмет";
     card.setAttribute("aria-label", tab.kind === "root" ? this.#labels.root(name) : this.#labels.view(name));
     card.title = card.getAttribute("aria-label");
     node.appendChild(card);
+    this.#bindTabInteraction(node, { onActivate: () => this.#showByTap(tab.key), unbinders });
     return node;
+  }
+
+  #bindTabInteraction(node, { onActivate, onLongPress = null, progressHost = node, unbinders }) {
+    if (this.#longPress && typeof onLongPress === "function") {
+      const unbind = this.#longPress.bind(node, {
+        onClick: onActivate,
+        onLongPress,
+        durationMs: this.#longPressDurationMs,
+        progressHost,
+      });
+      if (typeof unbind === "function") unbinders.push(unbind);
+      return;
+    }
+    if (typeof onActivate === "function") {
+      node.addEventListener("click", onActivate);
+      unbinders.push(() => node.removeEventListener("click", onActivate));
+    }
+  }
+
+  #firstCard(field) {
+    const well = field?.children?.[0];
+    const candidate = well?.children?.[0];
+    return candidate?.classList?.contains("inventory-item-card") ? candidate : null;
   }
 
   #renderPage(tab) {

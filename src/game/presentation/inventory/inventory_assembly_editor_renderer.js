@@ -116,6 +116,7 @@ export class InventoryAssemblyEditorRenderer {
 
   dispose() {
     this.#assemblyPreviewRenderer?.dispose?.();
+    this.#tabsRenderer?.dispose?.();
   }
 
   // Timer updates refresh every tab page's parameters in place (each cell's item, equal items included).

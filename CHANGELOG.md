@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.123 - Inventory editor: trigger clicks and long-presses across the entire tab surface (TK-435)
+
+- Moved click and filled-socket long-press ownership in `InventoryEditorTabsRenderer` onto the whole `.inventory-editor-tabs__tab` element (with `progressHost` anchored on the inner card and `longPressController` injected via `InventoryUiBootstrap` → `composeItemEditorRenderer`), so clicking or holding anywhere on an expanded active or inactive tab triggers its action once.
+- Added `cursor: pointer` and `.inventory-press--fired` brightness styling for `.inventory-editor-tabs__tab` in `assembly-editor.css`, plus tab-listener cleanup in `InventoryEditorTabsRenderer.dispose()`.
+
 ## v0.52.122 - Inventory editor: RMB cancel on selected card and LMB replace on highlighted filled socket (TK-434)
 
 - Included `.inventory-list-item--selected` in `InventoryPickCancelController` so right-clicking (or holding 200 ms on touch) a selected item card in the right inventory list cancels the selection and clears highlighted target sockets.
@@ -43,7 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.114 - Inventory cards: cached assembled gas mask snapshot with equipped filters (spec 193, TK-430.1)
 
 - Added `SpineAssemblyThumbnailCache` (lazy-loaded with the item editor, sharing one `SpineBundleLoader` and a single 192×192 offscreen canvas): when a gas mask has equipped filters, its backpack, equipment-slot and editor-tab cards reuse one cached WebP DataURL snapshot (`-l` → `-h`) in their existing `<img>` with zero per-card canvases and zero per-frame work.
-
-## v0.52.113 - Inventory editor: progressive Spine gas mask preview with equipped filters (spec 193 stage C, TK-430)
-
-- Added a lightweight Canvas 2D Spine assembly preview (`SpineStaticQuadComposer`, `SpineAssemblyPreviewRenderer`) loaded lazily with the item editor: renders `gasmask--1.json` in `assembly-root` (`-l` atlas first, seamless upgrade to `-h`), toggling left (`slot 0`) and right (`slot 1`) filter attachments with zero per-frame work and no second WebGL context.

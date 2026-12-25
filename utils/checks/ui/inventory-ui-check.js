@@ -281,15 +281,16 @@ class FakeElement {
     this.append(...children);
   }
 
-  // DOM contract: { once: true } removes the listener after its first call.
+  // DOM contract: { once: true } removes the listener after its first call; capture/bubble phases are preserved.
   addEventListener(type, listener, options = {}) {
     if (!this.#listeners.has(type)) this.#listeners.set(type, []);
+    const capture = options === true || options?.capture === true;
     if (options?.once === true) {
-      const once = (event) => { this.removeEventListener(type, once); listener(event); };
-      this.#listeners.get(type).push(once);
+      const once = (event) => { this.removeEventListener(type, once, capture); listener(event); };
+      this.#listeners.get(type).push({ listener: once, original: listener, capture });
       return;
     }
-    this.#listeners.get(type).push(listener);
+    this.#listeners.get(type).push({ listener, original: listener, capture });
   }
 
   // DOM contract: the node's place among its parent's children goes to the given nodes.
@@ -302,15 +303,17 @@ class FakeElement {
     this.parentNode = null;
   }
 
-  removeEventListener(type, listener) {
+  removeEventListener(type, listener, options = {}) {
+    const capture = options === true || options?.capture === true;
     const listeners = this.#listeners.get(type) || [];
     this.#listeners.set(
       type,
-      listeners.filter((candidate) => candidate !== listener),
+      listeners.filter((entry) => !(entry.capture === capture && (entry.listener === listener || entry.original === listener))),
     );
   }
 
   emit(type, properties = {}) {
+    const bubbles = ["click", "pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "contextmenu", "change", "wheel"].includes(type);
     const event = {
       type,
       target: this,
@@ -335,9 +338,40 @@ class FakeElement {
       },
       ...properties,
     };
-    for (const listener of [...(this.#listeners.get(type) || [])]) {
-      listener(event);
-      if (event.immediatePropagationStopped) break;
+    const path = [this];
+    if (bubbles) {
+      for (let ancestor = this.parentNode; ancestor; ancestor = ancestor.parentNode) path.push(ancestor);
+    }
+    // Capture phase (ancestors top-down)
+    for (let index = path.length - 1; index >= 1 && !event.propagationStopped; index -= 1) {
+      const node = path[index];
+      event.currentTarget = node;
+      for (const entry of [...(node.#listeners.get(type) || [])]) {
+        if (!entry.capture) continue;
+        entry.listener(event);
+        if (event.immediatePropagationStopped) break;
+      }
+      event.immediatePropagationStopped = false;
+    }
+    // Target phase (all listeners on target in registration order)
+    if (!event.propagationStopped) {
+      event.currentTarget = this;
+      for (const entry of [...(this.#listeners.get(type) || [])]) {
+        entry.listener(event);
+        if (event.immediatePropagationStopped) break;
+      }
+      event.immediatePropagationStopped = false;
+    }
+    // Bubble phase (ancestors bottom-up)
+    for (let index = 1; index < path.length && !event.propagationStopped; index += 1) {
+      const node = path[index];
+      event.currentTarget = node;
+      for (const entry of [...(node.#listeners.get(type) || [])]) {
+        if (entry.capture) continue;
+        entry.listener(event);
+        if (event.immediatePropagationStopped) break;
+      }
+      event.immediatePropagationStopped = false;
     }
     return event;
   }
@@ -438,9 +472,19 @@ class FakeDocument {
     };
     this.defaultView = {
       getComputedStyle: () => ({
-        getPropertyValue: (name) => this.cssProperties[name] ?? "",
+        getPropertyValue: (name) => {
+          // modal.css disables section swipes while the item editor is mounted.
+          if (name === "--inventory-section-swipe" && this.#hasClass(this.body, "inventory-assembly-editor")) return "off";
+          return this.cssProperties[name] ?? "";
+        },
       }),
     };
+  }
+
+  #hasClass(node, className) {
+    if (!node) return false;
+    if (node.classList?.contains(className)) return true;
+    return (node.children || []).some((child) => this.#hasClass(child, className));
   }
 
   createElement(tagName) {
@@ -3670,6 +3714,59 @@ class InventoryUiBehaviorCheck {
       clientY: 10,
     });
     filledCard.click();
+    // TK-435: clicking or holding anywhere on the whole .inventory-editor-tabs__tab (e.g. expanded active area)
+    // triggers the tab's actions, with the long-press progress ring still mounted inside the item card.
+    const wholeTabBefore = dispatched.length;
+    tabNodes[0].click();
+    assert.strictEqual(activeTab(), 0, "clicking the outer root tab switches to it");
+    assert.strictEqual(dispatched.length, wholeTabBefore, "clicking the outer root tab dispatches nothing");
+    tabNodes[filledTabIndex].click();
+    assert.strictEqual(activeTab(), filledTabIndex, "clicking the outer filled tab switches to it");
+    assert.strictEqual(dispatched.length, wholeTabBefore, "clicking an unhighlighted outer filled tab dispatches nothing");
+    assert.ok(
+      this.#findAllByClass(filledCard, "inventory-press__progress").length === 1,
+      "the filled tab's long-press progress ring stays mounted inside the item card",
+    );
+    tabNodes[filledTabIndex].emit("pointerdown", {
+      pointerType: "mouse",
+      pointerId: 17,
+      clientX: 120,
+      clientY: 12,
+      button: 0,
+    });
+    timers.advance(500);
+    assert.strictEqual(dispatched.length, wholeTabBefore + 1, "holding 500ms on the outer active filled tab fires once");
+    this.#assertLast(dispatched, {
+      type: sandbox.InventoryActionType.ASSEMBLY_SOCKET_ACTIVATE,
+      rootInstanceId: "assembly-active",
+      socketId: filledSocketKey[2],
+      slotId: filledSocketKey[3],
+      slotIndex: Number(filledSocketKey[4]),
+      parentInstanceId: filledSocketKey[1],
+      listVisible: false,
+    });
+    tabNodes[filledTabIndex].emit("pointerup", {
+      pointerType: "mouse",
+      pointerId: 17,
+      clientX: 120,
+      clientY: 12,
+    });
+    tabNodes[filledTabIndex].click();
+    assert.strictEqual(dispatched.length, wholeTabBefore + 1, "the long press on the outer tab suppresses its click");
+    tabNodes[1].click();
+    assert.strictEqual(activeTab(), 1, "clicking the outer empty socket tab switches to it");
+    assert.strictEqual(dispatched.length, wholeTabBefore + 2, "clicking the outer empty socket tab activates it once");
+    this.#assertLast(dispatched, {
+      type: sandbox.InventoryActionType.ASSEMBLY_SOCKET_ACTIVATE,
+      rootInstanceId: "assembly-active",
+      socketId: "hook[0]",
+      slotId: "hook",
+      slotIndex: 0,
+      parentInstanceId: "assembly-active",
+      listVisible: false,
+      inlineChoices: true,
+    });
+
     const preview = this.#findByClass(
       assemblyWorkspace,
       "inventory-assembly-editor__visual",
@@ -3814,6 +3911,22 @@ class InventoryUiBehaviorCheck {
 
     dispatched.length = 0;
     this.#findByClass(baitWell, "inventory-item-card").click();
+    assert.strictEqual(dispatched.length, 1, "clicking the inner card of a highlighted filled tab dispatches once");
+    this.#assertLast(dispatched, {
+      type: sandbox.InventoryActionType.ASSEMBLY_SOCKET_ACTIVATE,
+      rootInstanceId: "assembly-active",
+      socketId: "hook[0].bait[0]",
+      slotId: "bait",
+      slotIndex: 0,
+      parentInstanceId: "hook-active",
+      listVisible: false,
+      inlineChoices: true,
+    });
+    // TK-435: clicking the outer active highlighted socket tab itself (outside the card) also triggers replacement.
+    dispatched.length = 0;
+    assert.ok(highlightedTab.classList.contains("inventory-editor-tabs__tab--active"), "highlighted socket tab is now active");
+    highlightedTab.click();
+    assert.strictEqual(dispatched.length, 1, "clicking the outer active highlighted socket tab dispatches replacement once");
     this.#assertLast(dispatched, {
       type: sandbox.InventoryActionType.ASSEMBLY_SOCKET_ACTIVATE,
       rootInstanceId: "assembly-active",

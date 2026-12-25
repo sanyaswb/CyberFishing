@@ -235,6 +235,7 @@ export class InventoryUiBootstrap {
         swipeEnabled: InventoryUiBootstrap.#swipeEnabled(dom, "--inventory-editor-swipe"),
         assets,
         thumbnailBinder: lazyThumbnails,
+        longPressController: resolvedLongPressController,
       });
     const resolvedSavedLoadoutRenderer =
       savedLoadoutRenderer ||
@@ -377,11 +378,12 @@ class LazyAssemblyEditorRenderer {
   #swipeEnabled;
   #assets;
   #thumbnailBinder;
+  #longPressController;
   #renderer = null;
   #loading = null;
 
   constructor({ domFactory, createDeviceControlsRenderer, itemRenderer, parametersRenderer, uiSurface, swipeEnabled,
-    assets = null, thumbnailBinder = null }) {
+    assets = null, thumbnailBinder = null, longPressController = null }) {
     this.#domFactory = domFactory;
     this.#createDeviceControlsRenderer = createDeviceControlsRenderer;
     this.#itemRenderer = itemRenderer;
@@ -390,6 +392,7 @@ class LazyAssemblyEditorRenderer {
     this.#swipeEnabled = swipeEnabled;
     this.#assets = assets;
     this.#thumbnailBinder = thumbnailBinder;
+    this.#longPressController = longPressController;
   }
 
   #getRenderer() {
@@ -407,6 +410,7 @@ class LazyAssemblyEditorRenderer {
         uiSurface: this.#uiSurface,
         swipeEnabled: this.#swipeEnabled,
         assets: this.#assets,
+        longPressController: this.#longPressController,
       });
       return this.#renderer;
     }
@@ -429,6 +433,7 @@ class LazyAssemblyEditorRenderer {
           swipeEnabled: this.#swipeEnabled,
           assets: this.#assets,
           sharedLoader,
+          longPressController: this.#longPressController,
         });
         return this.#renderer;
       });

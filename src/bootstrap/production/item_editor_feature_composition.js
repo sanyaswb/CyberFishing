@@ -64,6 +64,7 @@ export function composeItemEditorRenderer({
   swipeEnabled = null,
   assets = null,
   sharedLoader = null,
+  longPressController = null,
 }) {
   return new InventoryAssemblyEditorRenderer({
     domFactory,
@@ -85,6 +86,7 @@ export function composeItemEditorRenderer({
       }),
       rowScrollController: new HorizontalScrollController({ uiSurface }),
       labels: INVENTORY_EDITOR_TABS_LABELS,
+      longPressController,
       longPressDurationMs: LongPressController.EQUIPPED_DURATION_MS,
       scrollAligner: new ScrollContainerAligner({ windowRef: domFactory.view }),
     }),
