@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.121 - Release chunk budget: share rod SpineBundleLoader with item-editor (spec 193, TK-430.3)
+
+- Reused `composeRodAnimation`'s `SpineBundleLoader` inside `InventoryUiBootstrap` and `item_editor_feature_composition` instead of importing `AssetLoadQueue`/`BrowserAssetTransport`/`SpineBundleLoader` in the lazy `item-editor` chunk: removes an extra esbuild split chunk so `index.html` stays within the 10-JS-file startup cap (spec 160) and shares one Spine load queue/transport across rod and gas mask.
+
 ## v0.52.120 - Review before push: prevent stale progressive upgrade on classic backpack button (TK-433.1)
 
 - Fixed `InventoryUI.#buildShell()` leaving a `#showLowFirst` `load` listener on `#backpackShortcutImage` that still called `progressive.request` and overwrote `src` with the full 1024 px image even when `useLowShortcutIcons` was `true`.
@@ -43,8 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Added the 3rd gas-mask filter (`gas_filter_titan`) and gave all three filters green/blue/purple rarity frames (`tier` 2/3/4 on `maxTier` 5), WebP icons, and differentiated stats: 3 min / −50 % rad (`gas_filter_coal`), 5 min / −70 % rad (`gas_filter_ash`), 8 min / −90 % rad (`gas_filter_titan`), with live remaining seconds and resistance stats in the editor and DEV grants/shop.
 - Updated `GasMaskProtection` to drain the live filter with the fewest remaining seconds (instead of percent) while applying the strongest protection among all equipped live filters (G-159).
-
-## v0.52.111 - Assets & Smart Loader: gas mask Spine (-l/-h), WebP filter icons, SVG empty slot (spec 193 stage A, TK-428)
-
-- Converted the three gas-mask filter icons to WebP (~52–88 KB, masters archived in `asset-sources/`), extracted upright `gas-mask--1.webp` from `gasmask--1-h.atlas`, and switched the empty gas-mask equipment slot to the new `#gas-mask` sprite symbol (old `gas-mask.svg` archived).
-- Added dual-atlas progressive Spine (`-l.atlas`/`-l.webp` first → `-h.atlas`/`-h.webp` upgrade) to `asset_registry_sync`, `assets-sync`, `SpineBundleLoader`, and the smart loader (`GameAssetPreloadFacade`, `asset_load_plan.js`).

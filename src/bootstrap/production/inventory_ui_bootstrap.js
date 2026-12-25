@@ -103,7 +103,7 @@ export class InventoryUiBootstrap {
   // assets: the AssetRegistry; every image and sprite icon of the inventory is named by asset id (spec 157 R16).
   // progressive: the asset load plan's facade (an image not yet loaded shows its low copy first, spec 157 R17) or null.
   static create({ autoMount = true, autoOpen = false, createDeviceControlsRenderer = null, assets, progressive = null,
-    ...options } = {}) {
+    spineLoader = null, ...options } = {}) {
     const ui = new InventoryUI({
       ...options,
       facadeContract: InventoryFacadeContract,
@@ -111,7 +111,7 @@ export class InventoryUiBootstrap {
       actionTypes: InventoryActionType,
       createPresentation: (presentationOptions) =>
         InventoryUiBootstrap.#createPresentation({ ...presentationOptions, createDeviceControlsRenderer, assets,
-          progressive }),
+          progressive, spineLoader }),
     });
     if (autoMount) ui.mount();
     if (autoOpen) ui.open();
@@ -125,6 +125,7 @@ export class InventoryUiBootstrap {
     createDeviceControlsRenderer = null,
     assets,
     progressive,
+    spineLoader = null,
     rarityDomAdapter,
     rarityVisualResolver,
     progressionDomAdapter,
@@ -188,7 +189,7 @@ export class InventoryUiBootstrap {
         resolver: itemParametersResolver,
         resourceMeterRenderer: resolvedResourceMeterRenderer,
       });
-    const lazyThumbnails = new LazyAssemblyThumbnailBinder({ domFactory: dom, assets });
+    const lazyThumbnails = new LazyAssemblyThumbnailBinder({ domFactory: dom, assets, spineLoader });
     const resolvedItemRenderer = new InventoryItemCardRenderer({
       domFactory: dom,
       attachmentRenderer,
@@ -288,15 +289,17 @@ export class InventoryUiBootstrap {
 class LazyAssemblyThumbnailBinder {
   #domFactory;
   #assets;
+  #spineLoader;
   #modulePromise = null;
   #sharedLoader = null;
   #cache = null;
   #pending = [];
   #disposed = false;
 
-  constructor({ domFactory, assets = null }) {
+  constructor({ domFactory, assets = null, spineLoader = null }) {
     this.#domFactory = domFactory;
     this.#assets = assets;
+    this.#spineLoader = spineLoader;
   }
 
   loadModule() {
@@ -310,8 +313,7 @@ class LazyAssemblyThumbnailBinder {
     if (this.#disposed) return null;
     if (!this.#sharedLoader && typeof module?.composeAssemblySpineLoader === "function") {
       this.#sharedLoader = module.composeAssemblySpineLoader({
-        assets: this.#assets,
-        windowRef: this.#domFactory?.view,
+        spineLoader: this.#spineLoader,
       });
     }
     return this.#sharedLoader;

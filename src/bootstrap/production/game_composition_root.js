@@ -1000,6 +1000,7 @@ export class GameCompositionRoot {
         physicsConfig,
         liveBait,
         imageAssets,
+        spineLoader: rodAnimation.spineLoader,
       });
       this.#startupMarks.mark(STARTUP_STAGES.inventory);
       const {
@@ -2163,6 +2164,7 @@ export class GameCompositionRoot {
     physicsConfig,
     liveBait,
     imageAssets,
+    spineLoader = null,
   }) {
     const inventoryFacade = inventory.inventoryFacade;
     if (!inventoryFacade) {
@@ -2173,6 +2175,7 @@ export class GameCompositionRoot {
         facade: inventoryFacade,
         assets: this.#assets,
         progressive: this.#preload,
+        spineLoader,
         createDeviceControlsRenderer: (domFactory) =>
           this.#radioControlsRenderer(systems.radio, domFactory),
         documentRef: this.#documentTarget,

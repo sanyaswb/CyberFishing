@@ -1,6 +1,3 @@
-import { AssetLoadQueue } from "../../engine/assets/asset_load_queue.js";
-import { BrowserAssetTransport } from "../../platform/browser/assets/browser_asset_transport.js";
-import { SpineBundleLoader } from "../../platform/browser/animation/spine_bundle_loader.js";
 import { SpineAssemblyBundleCache } from "../../platform/browser/animation/spine_assembly_bundle_cache.js";
 import { SpineAssemblyPreviewRenderer } from "../../platform/browser/animation/spine_assembly_preview_renderer.js";
 import { SpineAssemblyThumbnailCache } from "../../platform/browser/animation/spine_assembly_thumbnail_cache.js";
@@ -15,29 +12,20 @@ import { INVENTORY_EDITOR_TABS_LABELS } from "../../game/presentation/inventory/
 import { INVENTORY_EDITOR_CONFIG } from "../../game/presentation/inventory/inventory_editor_config.js";
 import { InventoryRodRemovalRenderer } from "../../game/presentation/inventory/inventory_rod_removal_renderer.js";
 
-// Shared Spine loader, queue and bundle cache per inventory instance so card thumbnails and assembly-root parse/load once.
-export function composeAssemblySpineLoader({ assets, windowRef }) {
-  if (typeof assets?.spineOf !== "function" || typeof windowRef?.setTimeout !== "function") return null;
-  const queue = new AssetLoadQueue({
-    scheduler: {
-      setTimeout: (callback, delayMs) => windowRef.setTimeout(callback, delayMs),
-      clearTimeout: (id) => windowRef.clearTimeout(id),
-    },
-  });
-  const spineLoader = new SpineBundleLoader({ queue, transport: new BrowserAssetTransport(), assets });
+// Shared Spine bundle cache per inventory instance over the game's injected SpineBundleLoader (TK-430.3: avoids
+// importing SpineBundleLoader/AssetLoadQueue/BrowserAssetTransport here so esbuild keeps index.html <= 10 start chunks).
+export function composeAssemblySpineLoader({ spineLoader = null } = {}) {
+  if (typeof spineLoader?.load !== "function") return null;
   const bundleCache = new SpineAssemblyBundleCache({ spineLoader });
   return {
     spineLoader,
     bundleCache,
-    dispose: () => {
-      bundleCache.dispose();
-      queue.dispose();
-    },
+    dispose: () => bundleCache.dispose(),
   };
 }
 
-export function composeAssemblyThumbnailCache({ assets, documentRef, windowRef, sharedLoader = null }) {
-  const owned = sharedLoader ? null : composeAssemblySpineLoader({ assets, windowRef });
+export function composeAssemblyThumbnailCache({ documentRef, windowRef, sharedLoader = null, spineLoader = null }) {
+  const owned = sharedLoader ? null : composeAssemblySpineLoader({ spineLoader });
   const bundleCache = sharedLoader?.bundleCache ?? owned?.bundleCache;
   if (!bundleCache) return null;
   const cache = new SpineAssemblyThumbnailCache({ bundleCache, documentRef, urlRef: windowRef?.URL });
@@ -50,8 +38,8 @@ export function composeAssemblyThumbnailCache({ assets, documentRef, windowRef, 
   };
 }
 
-function createAssemblyPreviewRenderer({ assets, windowRef, sharedLoader = null }) {
-  const owned = sharedLoader ? null : composeAssemblySpineLoader({ assets, windowRef });
+function createAssemblyPreviewRenderer({ windowRef, sharedLoader = null, spineLoader = null }) {
+  const owned = sharedLoader ? null : composeAssemblySpineLoader({ spineLoader });
   const bundleCache = sharedLoader?.bundleCache ?? owned?.bundleCache;
   if (!bundleCache) return null;
   const preview = new SpineAssemblyPreviewRenderer({ bundleCache, windowRef });

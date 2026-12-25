@@ -48,6 +48,7 @@ export function composeRodAnimation({ windowTarget, config, scene, assets, image
   return {
     controller,
     probeSpine,
+    spineLoader: loader,
     dispose() {
       controller.dispose();
       queue.dispose();
