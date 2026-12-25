@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.119 - UI: compact --low.webp for auto-switch circles and DevTools toggle for toolbar/selector icons (TK-433)
+
+- Switched header bait/chum circles in `UiAutoSwitchRenderer` to `{ preferLow: true }` (`--low.webp` without forcing full-resolution requests); confirmed `RadioHudIndicator` already uses vector SVG `ui.inventory.radio`.
+- Added `CONFIG.ui.inventorySelector.useLowShortcutIcons` (default `true`, live DevTools switcher under `UI → Селектор інвентарю`), switching radial selector sectors (`InventorySelectorRenderer`) and classic toolbar backpack/keepnet buttons (`InventoryUI`, `KeepnetSectionView`) between `--low.webp` and full images in real time.
+
 ## v0.52.118 - Inventory: use compact --low.webp for mini attachment badges (TK-432)
 
 - Added `{ preferLow: true }` to `InventoryDomFactory.image()` so tiny attachment badges (`inventory-attachment-badge` in `inventory-attachments--bottom` and side slots, 26–36 CSS px) load existing `--low.webp` copies directly without triggering `progressive.request` for full 1024 px textures (falling back to full only on error).
@@ -42,7 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.110 - HUD: enlarge gas mask icon inside circle with minimal padding (TK-427.3)
 
 - Expanded the `gas-mask` symbol in `assets/ui/inventory-sections.svg` to fill its 24×24 viewBox and enlarged `.hud-indicator--gas-mask .hud-indicator__icon` to `86%` in `hud-indicator.css` so the icon sits tightly in the HUD circle with minimal padding.
-
-## v0.52.109 - HUD: remove crack lines overlay from gas mask indicator (TK-427.2)
-
-- Removed the crack SVG overlay (`.hud-indicator__cracks` / `.hud-indicator__crack` / `--cracks-*`) from `GasMaskHudIndicator` and `hud-indicator.css` so the minimalist gas mask icon stays clean; cracks will be implemented later as a fullscreen first-person glass overlay (domain `gasMaskCrackStage` preserved). Broken masks (0 %) keep the danger border via `.hud-indicator--broken`.

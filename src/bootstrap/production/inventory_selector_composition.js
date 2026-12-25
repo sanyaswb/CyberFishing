@@ -29,7 +29,7 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
       inventoryUI.rootNode.focus();
     }) });
   mountNode.appendChild(view.element);
-  let disposed = false, radial = null, size = null, openSize = null, compactKey = null;
+  let disposed = false, radial = null, size = null, openSize = null, compactKey = null, lowShortcutIcons = null;
   const pick = (list, value) => list.includes(value) ? value : list[0];
   let artworkKey = "", artworkRevision = 0, artworkRequested = false, ready = null;
   const syncEquipment = () => {
@@ -62,6 +62,13 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
     const compactLayout = placement === "center" ? pick(INVENTORY_SELECTOR_CONFIG.compactLayouts, settings?.compactShape)
       : placement === "left" ? "corner-left" : "corner";
     const nextCompactKey = `${compactLayout} ${placement} ${actionsSide}`;
+    const nextLowIcons = settings?.useLowShortcutIcons !== false;
+    if (lowShortcutIcons !== nextLowIcons) {
+      view.setPreferLowArtwork(nextLowIcons);
+      inventoryUI.setPreferLowShortcutArt?.(nextLowIcons);
+      keepnetUI?.setPreferLowShortcutArt?.(nextLowIcons);
+      lowShortcutIcons = nextLowIcons;
+    }
     if (radial === nextRadial && size === nextSize && openSize === nextOpenSize && compactKey === nextCompactKey) return;
     controller.cancel();
     view.setSizeScales(INVENTORY_SELECTOR_CONFIG.sizeScales[nextSize] || 1,

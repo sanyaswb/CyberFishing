@@ -2961,6 +2961,21 @@ class InventoryUiBehaviorCheck {
       assert.strictEqual(cardImg.getAttribute("src"), lowPath);
       cardImg.emit("load");
       assert.deepStrictEqual(requested, [filterId], "normal card image still upgrades via progressive.request");
+
+      // TK-433: UiAutoSwitchRenderer header bait/chum circles use --low.webp without triggering progressive.request.
+      requested.length = 0;
+      ready = true;
+      const autoSwitch = new sandbox.UiAutoSwitchRenderer({ domFactory: badgeDom });
+      const baitId = "items.baits.bread--10";
+      const baitLow = registry.lowPathOf(baitId);
+      const switchGroup = autoSwitch.create({
+        id: "tk433-bait", name: "Наживка", modeLabel: "Авто", checked: false,
+        slots: [{ available: true, stock: 5, item: { instanceId: "b1", name: "Bread", iconAsset: baitId } }],
+      });
+      const switchImg = this.#findByClass(switchGroup, "inventory-toggle__artwork").children[0];
+      assert.strictEqual(switchImg.getAttribute("src"), baitLow, "TK-433: auto-switch thumbnail uses --low.webp");
+      switchImg.emit("load");
+      assert.deepStrictEqual(requested, [], "TK-433: auto-switch thumbnail does not trigger progressive.request");
     }
     const capacityResolver = new sandbox.InventoryResourceMeterResolver();
     const spool = {

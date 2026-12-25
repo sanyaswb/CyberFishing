@@ -649,6 +649,8 @@ export const CONFIG = {
       compactShape: "half",
       compactPlacement: "center",
       compactActionsSide: "right",
+      // TK-433: use compact --low.webp copies for toolbar/selector backpack and keepnet buttons (live DevTools switch).
+      useLowShortcutIcons: true,
     },
     draggableButtons: true,
     dragHoldTimeMs: 500,

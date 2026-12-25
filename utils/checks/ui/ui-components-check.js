@@ -157,7 +157,7 @@ const wormToggle = switches.create({
 });
 documentRef.body.append(wormToggle);
 const wormImage = documentRef.byClass("inventory-toggle__image").pop();
-assert.equal(wormImage?.src, "assets/items/baits/oil-worm_icon.webp", "the switcher displays switcherIconAsset when available");
+assert.equal(wormImage?.src, "assets/items/baits/oil-worm_icon--low.webp", "the switcher displays switcherIconAsset's compact --low.webp when available (TK-433)");
 // TK-235: the 500x236 worm icon is the largest box of its proportion inside the circle (its diagonal = the diameter).
 assert.equal(wormImage.style.getPropertyValue("--inventory-toggle-art-width"), "0.9043");
 assert.equal(wormImage.style.getPropertyValue("--inventory-toggle-art-height"), "0.4268");
@@ -179,7 +179,7 @@ switches.dispose(wormToggle);
       slots: [{ available: true, item: pack }] });
     documentRef.body.append(chumToggle);
     assert.equal(documentRef.byClass("inventory-toggle__image").pop()?.src,
-      "assets/items/chums/carp-mix-basic/carp-mix-basic_icon.webp", `${pack.id} is the mix's icon in the switcher`);
+      "assets/items/chums/carp-mix-basic/carp-mix-basic_icon--low.webp", `${pack.id} is the mix's compact --low.webp icon in the switcher (TK-433)`);
     switches.dispose(chumToggle);
   }
   // TK-249.1: an equipped pack's cell (the tackle's chum cell, a boat bunker, an editor tab) is the mix's icon; the

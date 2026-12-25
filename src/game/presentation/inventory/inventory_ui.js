@@ -165,6 +165,22 @@ export class InventoryUI {
   // The composed activation mode owns visibility; the inventory tree stays mounted.
   setShortcutVisible(visible) { this.#backpackButtonNode.hidden = !visible; }
 
+  // TK-433: switches the classic toolbar backpack button between compact --low.webp and full art (live DevTools toggle).
+  setPreferLowShortcutArt(preferLow) {
+    const image = this.#backpackShortcutImage;
+    if (!image) return;
+    const full = this.#dom.assetUrl(this.#sections.backpackAsset);
+    const low = preferLow ? this.#dom.lowAssetUrl?.(this.#sections.backpackAsset) : "";
+    const next = low || full;
+    if (!next || image.getAttribute?.("src") === next) return;
+    if (low) {
+      image.addEventListener("error", () => {
+        if (image.getAttribute?.("src") === low) image.src = full;
+      }, { once: true });
+    }
+    image.src = next;
+  }
+
   // Spec 157 TK-174: requests the shortcut's backpack art and shows it in place of the sprite icon once it has loaded.
   showShortcutArtwork() {
     const placeholder = this.#backpackShortcutPlaceholder;

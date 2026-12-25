@@ -399,19 +399,22 @@ async function checkComposition() {
   const config = { ui: { inventorySelector: { ...CONFIG.ui.inventorySelector } } };
   const ctx = createRuntimeConfigContext(config, { validateOverrides: InventorySelectorConfigValidator.validateOverrides,
     resetOnImport: ["ui.inventorySelector.radialEnabled", "ui.inventorySelector.size", "ui.inventorySelector.openSize",
-      "ui.inventorySelector.compactShape", "ui.inventorySelector.compactPlacement", "ui.inventorySelector.compactActionsSide"] });
-  let classic, keepnet, listener, equipmentListener, finishArtwork, finishSelector, artworkLoads = 0, artworkPhase = false;
+      "ui.inventorySelector.compactShape", "ui.inventorySelector.compactPlacement", "ui.inventorySelector.compactActionsSide",
+      "ui.inventorySelector.useLowShortcutIcons"] });
+  let classic, keepnet, lowBackpack = null, lowKeepnet = null, listener, equipmentListener, finishArtwork, finishSelector, artworkLoads = 0, artworkPhase = false;
   const equipped = { rod: null };
   // Only the images a sector creates: the rod's image is built with the selector, before this list is read.
   const createdImages = [], createElement = s.doc.createElement.bind(s.doc);
   s.doc.createElement = tag => { const node = createElement(tag); if (tag === "img" && artworkPhase) createdImages.push(node); return node; };
   const inventory = { editor, rootNode: s.doc.createElement("div"),
-    setShortcutVisible: value => { classic = value; }, onVisibilityChange: fn => { listener = fn; return () => { listener = null; }; },
+    setShortcutVisible: value => { classic = value; },
+    setPreferLowShortcutArt: value => { lowBackpack = value; },
+    onVisibilityChange: fn => { listener = fn; return () => { listener = null; }; },
     openSection: id => { s.selected.push(id); listener(true); } };
   let keepnetFill = 50;
   const binding = composeInventorySelector({ documentRef: s.doc, windowRef: s.doc.defaultView, assets,
     uiSurface: s.surface, mountNode: s.doc.body, inventoryUI: inventory,
-    keepnetUI: { setShortcutVisible: value => { keepnet = value; } }, config,
+    keepnetUI: { setShortcutVisible: value => { keepnet = value; }, setPreferLowShortcutArt: value => { lowKeepnet = value; } }, config,
     equipmentSource: { getEquipped: () => equipped,
       onInventoryChanged: fn => { equipmentListener = fn; return () => { equipmentListener = null; }; } },
     preloadArtwork: () => new Promise(resolve => { finishSelector = resolve; }),
@@ -447,9 +450,11 @@ async function checkComposition() {
   assert.equal(createdImages.length, 2, "loadArtwork creates the backpack and keepnet images only now");
   for (const image of createdImages) image.fire("load");
   assert.deepEqual(binding.view.buttons.slice(1).map(button => button.children[1]), createdImages, "each image takes its symbol's place");
+  assert.equal(lowBackpack, true, "TK-433: default useLowShortcutIcons=true enables --low on classic backpack shortcut");
+  assert.equal(lowKeepnet, true, "TK-433: default useLowShortcutIcons=true enables --low on classic keepnet shortcut");
   assert.deepEqual(createdImages.map(image => image.getAttribute("src") ?? image.src), [
-    assets.pathOf(INVENTORY_SECTIONS.backpackAsset), assets.pathOf("items.keepnet.keepnet--60")],
-    "the art resolves through the registry; the keepnet sector shows its fill stage (TK-247: 50 % -> stage 60)");
+    assets.lowPathOf(INVENTORY_SECTIONS.backpackAsset), assets.lowPathOf("items.keepnet.keepnet--60")],
+    "TK-433: by default (useLowShortcutIcons: true) selector sectors use --low.webp; keepnet shows its fill stage (50 % -> stage 60)");
   // TK-247: opening the fan follows the fill; the shown stage stays until the next one has loaded.
   const shownKeepnet = binding.view.buttons[2].children[1];
   keepnetFill = 95;
@@ -459,10 +464,25 @@ async function checkComposition() {
   assert.equal(binding.view.buttons[2].children[1], shownKeepnet, "the shown stage stays until the next has loaded");
   nextKeepnet.fire("load");
   assert.equal(binding.view.buttons[2].children[1], nextKeepnet);
-  assert.equal(nextKeepnet.getAttribute("src") ?? nextKeepnet.src, assets.pathOf("items.keepnet.keepnet--100"));
+  assert.equal(nextKeepnet.getAttribute("src") ?? nextKeepnet.src, assets.lowPathOf("items.keepnet.keepnet--100"));
   binding.view.setExpanded(false); binding.view.setExpanded(true);
   assert.equal(createdImages.length, 3, "an unchanged fill creates no image");
   binding.view.setExpanded(false);
+  // TK-433: toggling useLowShortcutIcons off in DevTools switches selector & classic toolbar buttons to full images live.
+  config.ui.inventorySelector.useLowShortcutIcons = false; s.doc.fire("config-updated");
+  assert.equal(lowBackpack, false, "TK-433: toggling off switches classic backpack shortcut to full art");
+  assert.equal(lowKeepnet, false, "TK-433: toggling off switches classic keepnet shortcut to full art");
+  const fullSwapImages = createdImages.slice(3);
+  assert.equal(fullSwapImages.length, 2, "TK-433: live toggle reloads backpack and keepnet sector images");
+  for (const image of fullSwapImages) image.fire("load");
+  assert.deepEqual(binding.view.buttons.slice(1).map(button => button.children[1].getAttribute("src") ?? button.children[1].src), [
+    assets.pathOf(INVENTORY_SECTIONS.backpackAsset), assets.pathOf("items.keepnet.keepnet--100")],
+    "TK-433: with useLowShortcutIcons=false sectors display full-resolution artwork");
+  config.ui.inventorySelector.useLowShortcutIcons = true; s.doc.fire("config-updated");
+  for (const image of createdImages.slice(5)) image.fire("load");
+  assert.deepEqual(binding.view.buttons.slice(1).map(button => button.children[1].getAttribute("src") ?? button.children[1].src), [
+    assets.lowPathOf(INVENTORY_SECTIONS.backpackAsset), assets.lowPathOf("items.keepnet.keepnet--100")],
+    "TK-433: toggling back on restores --low.webp");
   const fallback = binding.view.buttons[0].children[1], art = binding.view.buttons[0].children[2];
   assert.equal(fallback.getAttribute("hidden"), null); assert(art.hidden);
   equipped.rod = { skin: { thumbnail: { asset: "items.rods.bamboo-rod-ecip-v1", visibleHeight: 1, focusX: 0.5 } } };
@@ -536,7 +556,8 @@ async function checkComposition() {
     { "ui.inventorySelector.openSize": "3" }, { "ui.inventorySelector.radialEnabled": "true" },
     { "ui.inventorySelector.typo": true }, { "ui.inventorySelector": { radialEnabled: true, size: 2, openSize: 3, typo: 1 } },
     { "ui.inventorySelector.compactShape": "circle" }, { "ui.inventorySelector.compactPlacement": "top" },
-    { "ui.inventorySelector.compactActionsSide": "center" }]) {
+    { "ui.inventorySelector.compactActionsSide": "center" },
+    { "ui.inventorySelector.useLowShortcutIcons": "true" }]) {
     assert.throws(() => ctx.importOverrides(data), /ui.inventorySelector/);
     assert.equal(config.ui.inventorySelector.size, 1, "invalid imports are atomic");
   }

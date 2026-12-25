@@ -101,6 +101,13 @@ export class InventoryDomFactory {
     return this.#assets.pathOf(assetId);
   }
 
+  // The compact low-quality copy of an image asset ("" without one), for small toolbar/badge buttons (TK-433).
+  lowAssetUrl(assetId) {
+    if (!assetId) return "";
+    if (!this.#assets) throw new TypeError("InventoryDomFactory requires assets for asset images");
+    return this.#assets.lowPathOf?.(assetId) || "";
+  }
+
   // An image asset's size in pixels { width, height } from the registry, or null (no id, a vector): lets a view fit an
   // image by its proportion before it loads, without measuring the DOM (TK-235).
   sizeOf(assetId) {

@@ -123,7 +123,8 @@ export class UiAutoSwitchRenderer {
       const imageSource = item ? item.switcherIconAsset || item.iconAsset || "" : binding.placeholderAsset;
       const icon = String(item?.icon || "");
       if (nodes.source !== imageSource || nodes.icon !== icon) {
-        nodes.image = this.#dom.image(imageSource, "");
+        // TK-433: header bait/chum circles are ~32..38 CSS px; use --low.webp directly without requesting full 1024px art.
+        nodes.image = this.#dom.image(imageSource, "", { preferLow: true });
         // TK-235: the image's box from its registry size, set once per image node.
         const fit = nodes.image ? UiAutoSwitchRenderer.circleFit(this.#dom.sizeOf(imageSource)) : null;
         if (fit) {

@@ -137,6 +137,13 @@ async function main() {
   artworkState.keepnet = Array.from({ length: 70 }, (_, index) => ({ ...source.keepnet[0], id: `closed-${index}` }));
   artworkView.refresh();
   assert.equal(buttonArt.src, assets.pathOf(artwork.resolve(70)), "a closed keepnet's button shows its fill stage");
+  // TK-433: setPreferLowShortcutArt(true) switches only the toolbar button to --low.webp; section backdrop keeps full art.
+  artworkView.setPreferLowShortcutArt(true);
+  assert.equal(buttonArt.src, assets.lowPathOf(artwork.resolve(70)), "TK-433: toolbar keepnet button uses --low.webp when preferLow is on");
+  assert.equal(artworkDocument.byClass("keepnet-section__backdrop")[0].src, assets.pathOf(artwork.resolve(70)),
+    "TK-433: keepnet section backdrop keeps full-resolution artwork");
+  artworkView.setPreferLowShortcutArt(false);
+  assert.equal(buttonArt.src, assets.pathOf(artwork.resolve(70)), "TK-433: toggling preferLow off restores full toolbar button art");
   artworkView.dispose();
   assert.equal(new KeepnetViewModel().build({ ...source, keepnetCapacity: 4 }).capacityPercent, 100);
   assert.equal(new KeepnetViewModel().build({ ...source, keepnetCapacity: 3 }).capacityPercent, 100,

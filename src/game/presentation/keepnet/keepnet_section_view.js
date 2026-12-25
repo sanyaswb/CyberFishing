@@ -23,6 +23,7 @@ export class KeepnetSectionView {
   #button;
   #buttonImage;
   #buttonPlaceholder;
+  #preferLowShortcutArt = false;
   #backdrop;
   #imageResolver;
   #imageAsset;
@@ -124,6 +125,13 @@ export class KeepnetSectionView {
     this.refresh();
   }
   setShortcutVisible(visible) { this.#button.hidden = !visible; }
+  // TK-433: switches the classic toolbar keepnet button between compact --low.webp and full art (live DevTools toggle).
+  setPreferLowShortcutArt(preferLow) {
+    const next = Boolean(preferLow);
+    if (next === this.#preferLowShortcutArt) return;
+    this.#preferLowShortcutArt = next;
+    if (this.#buttonImage && this.#imageAsset) this.#applyButtonImageSource(this.#imageAsset);
+  }
   // Spec 157 TK-174: requests the button's stage art and shows it in place of the sprite icon once it has loaded.
   showShortcutArtwork() {
     if (!this.#buttonPlaceholder) return;
@@ -135,10 +143,21 @@ export class KeepnetSectionView {
   #showFillStage(percent) {
     const imageAsset = this.#imageResolver.resolve(percent);
     if (this.#imageAsset === imageAsset) return;
-    const source = this.#assets.pathOf(imageAsset);
-    this.#buttonImage.src = source;
-    this.#backdrop.src = source;
+    this.#applyButtonImageSource(imageAsset);
+    this.#backdrop.src = this.#assets.pathOf(imageAsset);
     this.#imageAsset = imageAsset;
+  }
+  #applyButtonImageSource(imageAsset) {
+    const full = this.#assets.pathOf(imageAsset);
+    const low = this.#preferLowShortcutArt ? this.#assets.lowPathOf?.(imageAsset) : null;
+    const next = low || full;
+    if (this.#buttonImage.src === next) return;
+    if (low) {
+      this.#buttonImage.addEventListener("error", () => {
+        if (this.#buttonImage.getAttribute?.("src") === low || this.#buttonImage.src === low) this.#buttonImage.src = full;
+      }, { once: true });
+    }
+    this.#buttonImage.src = next;
   }
 
   // The help hint; its host places it in its hint region (the inventory's, spec 086).

@@ -18,7 +18,9 @@ export class InventorySelectorRenderer {
   // TK-247: the keepnet sector shows the keepnet's current fill stage (KeepnetFillImageResolver), not the empty one.
   #keepnetArtwork;
   #keepnetArt = null;
+  #backpackArt = null;
   #artworkShown = false;
+  #preferLowArtwork = false;
 
   // `geometries` holds one InventorySelectorGeometry per layout: `corner` for wide toolbars; toolbars up to 820
   // logical px use the configured compact one (`half`/`arc` centred, `corner`/`corner-left` in a bottom corner).
@@ -52,8 +54,10 @@ export class InventorySelectorRenderer {
       button.append(svg, symbol);
       if (section.id !== "equipment") {
         const keepnet = section.id === "keepnet";
-        const entry = { symbol, asset: keepnet ? null : sections.backpackAsset, keepnet };
+        const asset = keepnet ? null : sections.backpackAsset;
+        const entry = { symbol, asset, keepnet };
         if (keepnet) this.#keepnetArt = { node: symbol, asset: null };
+        else this.#backpackArt = { node: symbol, asset };
         this.#pendingArt.push(entry);
       } else {
         this.#equipmentFallback = symbol;
@@ -122,12 +126,39 @@ export class InventorySelectorRenderer {
     return this.#apply(compact ? this.#compact : this.#geometries.corner);
   }
 
+  // TK-433: switches backpack and keepnet sector buttons between compact --low.webp and full images (live DevTools toggle).
+  setPreferLowArtwork(preferLow) {
+    const next = Boolean(preferLow);
+    if (next === this.#preferLowArtwork) return;
+    this.#preferLowArtwork = next;
+    if (!this.#artworkShown) return;
+    if (this.#backpackArt?.asset) {
+      const target = this.#backpackArt;
+      const version = next;
+      this.#swapOnLoad(null, target.asset, (image) => {
+        if (this.#preferLowArtwork !== version) return;
+        target.node.replaceWith(image);
+        target.node = image;
+      });
+    }
+    if (this.#keepnetArt) {
+      this.#keepnetArt.asset = null;
+      this.refreshKeepnetArtwork();
+    }
+  }
+
   // TK-194: the backpack and keepnet sectors swap their sprite symbols for the artwork, each once its image has loaded.
   showSectionArtwork() {
     this.#artworkShown = true;
     for (const { symbol, asset, keepnet } of this.#pendingArt.splice(0)) {
       if (keepnet) this.refreshKeepnetArtwork();
-      else this.#swapOnLoad(symbol, asset);
+      else {
+        const target = this.#backpackArt;
+        this.#swapOnLoad(symbol, asset, (image) => {
+          (target?.node ?? symbol).replaceWith(image);
+          if (target) target.node = image;
+        });
+      }
     }
   }
 
@@ -139,15 +170,16 @@ export class InventorySelectorRenderer {
     const asset = this.#keepnetArtwork();
     if (!asset || asset === target.asset) return;
     target.asset = asset;
+    const version = this.#preferLowArtwork;
     this.#swapOnLoad(null, asset, (image) => {
-      if (target.asset !== asset) return;
+      if (target.asset !== asset || this.#preferLowArtwork !== version) return;
       target.node.replaceWith(image);
       target.node = image;
     });
   }
 
   #swapOnLoad(symbol, asset, place = (image) => symbol.replaceWith(image)) {
-    const image = this.#dom.image(asset, "");
+    const image = this.#dom.image(asset, "", { preferLow: this.#preferLowArtwork });
     image.classList.add("inventory-selector__art");
     image.setAttribute("aria-hidden", "true");
     image.addEventListener("load", () => place(image), { once: true });
