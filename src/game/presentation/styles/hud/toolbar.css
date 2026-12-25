@@ -289,6 +289,31 @@
   }
 }
 
+@container game-toolbar (min-width: 821px) {
+  /* TK-437: when the selector is placed on the left side in DevTools, mirror the wide toolbar so the selector stays
+     in the bottom-left corner, actions sit beside it, depth opens rightwards and the badge aligns to the right. */
+  .game-toolbar:has(> .game-toolbar__selector > .inventory-selector--slot-left:not([hidden])) {
+    justify-content: flex-start;
+  }
+  .game-toolbar:has(> .game-toolbar__selector > .inventory-selector--slot-left:not([hidden])) > .game-toolbar__selector > .inventory-selector {
+    order: -1;
+    margin-left: 0;
+    margin-right: calc((var(--inventory-selector-closed-scale, 1) - var(--inventory-selector-current-scale)) * var(--inventory-selector-unit));
+  }
+  .game-toolbar:has(> .game-toolbar__selector > .inventory-selector--slot-left:not([hidden])) > .game-toolbar__tackle > .game-toolbar__depth {
+    order: 5;
+    --depth-selector-direction: row;
+    --depth-selector-reveal: depth-selector-reveal-end;
+  }
+  .game-toolbar:has(> .game-toolbar__selector > .inventory-selector--slot-left:not([hidden])) > .game-toolbar__tackle > .game-toolbar__depth > .depth-selector {
+    left: 0;
+    right: auto;
+  }
+  .game-toolbar:has(> .game-toolbar__selector > .inventory-selector--slot-left:not([hidden])) > .game-toolbar__tackle > .game-toolbar__depth > .game-version-badge {
+    margin-left: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-toolbar { --game-toolbar-fade: 0s; }
   .game-toolbar-button { transition: none; }

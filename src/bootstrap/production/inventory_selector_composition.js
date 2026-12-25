@@ -31,6 +31,12 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
   mountNode.appendChild(view.element);
   let disposed = false, radial = null, size = null, openSize = null, compactKey = null, lowShortcutIcons = null;
   const pick = (list, value) => list.includes(value) ? value : list[0];
+  const isLandscape = () => {
+    const metrics = uiSurface?.getMetrics?.();
+    const width = Number(metrics?.logicalWidth);
+    const height = Number(metrics?.logicalHeight);
+    return width > 0 && height > 0 && width > height;
+  };
   let artworkKey = "", artworkRevision = 0, artworkRequested = false, ready = null;
   const syncEquipment = () => {
     if (disposed || !artworkRequested) return;
@@ -56,7 +62,9 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
     const nextSize = settings?.size ?? 1;
     const nextOpenSize = settings?.openSize ?? 3;
     // Compact toolbars: a corner selector puts the action column on the other side; a centred one follows the setting.
-    const placement = pick(INVENTORY_SELECTOR_CONFIG.compactPlacements, settings?.compactPlacement);
+    // TK-437: rotating to landscape shifts a centred mobile selector to the right corner (keeping left/right as chosen).
+    const configuredPlacement = pick(INVENTORY_SELECTOR_CONFIG.compactPlacements, settings?.compactPlacement);
+    const placement = configuredPlacement === "center" && isLandscape() ? "right" : configuredPlacement;
     const actionsSide = placement === "right" ? "left" : placement === "left" ? "right"
       : pick(INVENTORY_SELECTOR_CONFIG.compactActionSides, settings?.compactActionsSide);
     const compactLayout = placement === "center" ? pick(INVENTORY_SELECTOR_CONFIG.compactLayouts, settings?.compactShape)
@@ -83,6 +91,7 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
   };
   const unsubscribe = inventoryUI.onVisibilityChange(open => { if (open) controller.cancel(); });
   const unsubscribeEquipment = equipmentSource?.onInventoryChanged(syncEquipment);
+  const unsubscribeSurface = uiSurface?.subscribe?.(sync);
   syncEquipment();
   documentRef.addEventListener("config-updated", sync);
   sync();
@@ -105,7 +114,7 @@ export function composeInventorySelector({ documentRef, windowRef, uiSurface, mo
       if (disposed) return;
       disposed = true;
       documentRef.removeEventListener("config-updated", sync);
-      unsubscribe(); unsubscribeEquipment?.(); controller.dispose(); view.dispose();
+      unsubscribe(); unsubscribeEquipment?.(); unsubscribeSurface?.(); controller.dispose(); view.dispose();
       inventoryUI.setShortcutVisible(true); keepnetUI?.setShortcutVisible(true);
     } };
 }

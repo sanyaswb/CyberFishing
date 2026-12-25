@@ -118,12 +118,17 @@ export class InventorySelectorRenderer {
     this.#placement = key;
     this.element.classList.add(`inventory-selector--slot-${placement}`);
     this.element.classList.add(`inventory-selector--actions-${actionsSide}`);
+    if (!this.#isCompact) this.#apply(this.#wideGeometry());
   }
 
   // The toolbar slot decides between the wide corner fan and the compact fan. Returns true when the geometry changed.
   setCompact(compact) {
     this.#isCompact = compact;
-    return this.#apply(compact ? this.#compact : this.#geometries.corner);
+    return this.#apply(compact ? this.#compact : this.#wideGeometry());
+  }
+
+  #wideGeometry() {
+    return this.#placement.startsWith("left ") ? this.#geometries["corner-left"] : this.#geometries.corner;
   }
 
   // TK-433: switches backpack and keepnet sector buttons between compact --low.webp and full images (live DevTools toggle).

@@ -549,6 +549,32 @@ async function checkComposition() {
   assert.equal(compactWidth(), geometries.half.extent.width, "reset restores the half fan");
   assert.equal(config.ui.inventorySelector.compactPlacement, "center");
   assert.deepEqual(classes(), ["inventory-selector--actions-right", "inventory-selector--slot-center"], "reset restores the centre and right column");
+  // TK-437: rotating from portrait to landscape moves a centred selector to the right corner (or keeps left when left is chosen in DevTools),
+  // and rotating back to portrait restores the centred placement; wide toolbars also use corner-left when placement is left.
+  s.metrics.logicalWidth = 390; s.metrics.logicalHeight = 844;
+  s.resize();
+  assert.deepEqual(classes(), ["inventory-selector--actions-right", "inventory-selector--slot-center"],
+    "portrait keeps compactPlacement=center in the centre");
+  assert.equal(compactWidth(), geometries.half.extent.width, "portrait keeps the half fan");
+  s.metrics.logicalWidth = 780; s.metrics.logicalHeight = 360;
+  s.resize();
+  assert.deepEqual(classes(), ["inventory-selector--actions-left", "inventory-selector--slot-right"],
+    "rotating to landscape shifts a centred selector to the right corner");
+  assert.equal(compactWidth(), geometries.corner.extent.width, "landscape switches the compact fan to corner");
+  ctx.set("ui.inventorySelector.compactPlacement", "left"); s.doc.fire("config-updated");
+  assert.deepEqual(classes(), ["inventory-selector--actions-right", "inventory-selector--slot-left"],
+    "choosing left in DevTools puts the selector in the left corner in landscape");
+  assert.equal(compactWidth(), geometries["corner-left"].extent.width, "left corner uses corner-left geometry");
+  binding.view.setCompact(false);
+  assert.equal(binding.view.layout, "corner-left", "wide landscape toolbar also uses corner-left when left is selected");
+  ctx.set("ui.inventorySelector.compactPlacement", "center"); s.doc.fire("config-updated");
+  assert.equal(binding.view.layout, "corner", "wide landscape toolbar returns to corner when placement is center");
+  s.metrics.logicalWidth = 390; s.metrics.logicalHeight = 844;
+  s.resize();
+  assert.deepEqual(classes(), ["inventory-selector--actions-right", "inventory-selector--slot-center"],
+    "rotating back to portrait restores the centred selector");
+  assert.equal(compactWidth(), geometries.half.extent.width, "rotating back to portrait restores the half fan");
+  delete s.metrics.logicalWidth; delete s.metrics.logicalHeight;
   ctx.importOverrides({ "ui.inventorySelector.size": 2 });
   assert.equal(config.ui.inventorySelector.openSize, 3, "older scalar overrides retain the open default");
   ctx.resetAll();
@@ -599,6 +625,9 @@ function checkWideToolbarCss(source) {
     "hidden actions are transparent, hidden and take no input (TK-267)");
   assert.ok(!flat.slice(containerAt).includes(".inventory-selector--open) > .game-toolbar-button"),
     "the compact block does not repeat the open-fan rule");
+  assert.ok(flat.includes("@container game-toolbar (min-width: 821px)") &&
+    flat.slice(flat.indexOf("@container game-toolbar (min-width: 821px)")).includes(".inventory-selector--slot-left:not([hidden])"),
+    "TK-437: wide landscape toolbars mirror to the left corner when slot-left is selected");
 }
 async function checkPreloadOutcomes() {
   for (const options of [

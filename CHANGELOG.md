@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.125 - Inventory selector: shift centred mobile selector to right/left corner in landscape (TK-437)
+
+- Subscribed `composeInventorySelector` to `uiSurface` orientation changes so `compactPlacement: "center"` shifts from the bottom centre in portrait to the bottom-right corner (`corner` fan) in landscape, returning to centre in portrait; `compactPlacement: "left"` keeps the bottom-left corner (`corner-left` fan) in both compact (`≤820 px`) and wide (`>820 px`) landscape toolbars.
+- Updated `InventorySelectorRenderer` wide geometry selection, `toolbar.css` (`@container game-toolbar (min-width: 821px)` left-side mirroring), `inventory-selector.css` (`.inventory-selector--corner-left .inventory-selector__stage` bottom-left anchor) and DevTools `compactPlacement` description.
+
 ## v0.52.124 - Inventory: exclude equipped live bait from backpack stack count (TK-436)
 
 - Filtered the live bait currently equipped on the single hook (`liveBaitHook.preview().fishId`) out of backpack live-bait stacks in `InventoryViewModelFactory`, so equipping 1 from a stack of 4 updates the backpack stack to 3 (and hides a 1-fish stack until unequipped), matching regular baits without double-subtracting during a cast.
@@ -43,8 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Extracted `SpineAssemblyBundleCache` (lazy with `item-editor`, 0 bytes at startup) shared between `SpineAssemblyPreviewRenderer` and `SpineAssemblyThumbnailCache`: one Spine load/parse/bounds pass serves both, failed loads are evicted for retry, waiter lists clear on load/upgrade failure, and disconnected `<img>` waiters are skipped.
 - Eliminated duplicate root card/`<canvas>` creation and double Spine paint on every `InventoryAssemblyEditorRenderer.render()` (tabs already paint the active tab synchronously via `onTabSelect`); wired `InventoryItemCardRenderer.dispose()` into `InventoryUI.dispose()`, added failed dynamic-import recovery in `LazyAssemblyThumbnailBinder`, and fixed multi-page `--region` page tracking in `utils/convert-images.js`.
-
-## v0.52.115 - Review before push: live gas-filter remaining time and immediate break fade (spec 193, TK-429.1)
-
-- Fixed `gas_filter` remaining seconds never updating in inventory/editor parameters or card charge bars: included `gas_filter` in `BatteryRuntimeDisplayStatsResolver`, `InventoryItemTreeViewFactory.#createDeviceCharge`, and `game_composition_root`'s `deviceChargeProvider`.
-- Fixed `GasMaskProtection.update()` using a pre-wear `working` flag on the exact frame the mask cracks to 0 %: re-checks mask durability after `#wear()` and clears `activeFilterId` immediately when protection ends.

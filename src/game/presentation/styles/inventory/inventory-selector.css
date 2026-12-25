@@ -26,6 +26,11 @@
   transition: transform var(--ui-duration-fast) var(--ui-ease-standard);
 }
 .inventory-selector--open .inventory-selector__stage { transform: scale(var(--inventory-selector-open-scale, 1)); }
+.inventory-selector--corner-left .inventory-selector__stage {
+  left: 0;
+  right: auto;
+  transform-origin: left bottom;
+}
 .inventory-selector__central {
   --game-toolbar-render-scale: var(--inventory-selector-closed-scale, 1);
   position: absolute;
