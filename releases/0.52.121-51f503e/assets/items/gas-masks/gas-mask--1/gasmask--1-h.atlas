@@ -1,0 +1,14 @@
+gasmask--1-h.webp
+size:1153,573
+filter:Linear,Linear
+scale:0.5
+filter--1-ecip
+bounds:691,60,226,255
+filter--2-ecip
+bounds:919,79,232,236
+filter--3-ecip
+bounds:691,317,254,268
+rotate:90
+gasmask--1
+bounds:2,2,569,687
+rotate:90
