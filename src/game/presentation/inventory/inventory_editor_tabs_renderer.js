@@ -55,7 +55,10 @@ export class InventoryEditorTabsRenderer {
   render(model, { onSocketActivate = null, onSocketLongPress = null, onSocketItemActivate = null, onWarning = null,
     inlineChoices = () => true, onTabSelect = null } = {}, { swipeSurfaces = [] } = {}) {
     const tabs = this.#resolver.resolve(model);
-    if (!tabs.length) return null;
+    if (!tabs.length) {
+      this.dispose();
+      return null;
+    }
     if (tabs[0].key !== this.#rootKey) {
       this.#rootKey = tabs[0].key;
       this.#activeKey = this.#rootKey;
@@ -69,11 +72,7 @@ export class InventoryEditorTabsRenderer {
     const panel = this.#dom.element("div", "inventory-editor-tabs__panel");
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", this.#labels.panel);
-    if (this.#current) {
-      for (const surface of this.#current.surfaces) this.#swipe.detach(surface);
-      this.#rowScroll.detach(this.#current.row);
-      for (const unbind of this.#current.unbinders) unbind();
-    }
+    this.dispose();
     const unbinders = [];
     const tabNodes = tabs.map((tab) => this.#renderTab(tab, { onSocketActivate, onSocketLongPress, onWarning, inlineChoices, unbinders }));
     const pages = tabs.map((tab) => this.#renderPage(tab));

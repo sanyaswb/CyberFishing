@@ -655,13 +655,18 @@ function checkWideToolbarCss(source) {
   assert.ok(!flat.slice(containerAt).includes(".inventory-selector--open) > .game-toolbar-button"),
     "the compact block does not repeat the open-fan rule");
   const portraitAt = flat.indexOf("@container ui-surface (orientation: portrait)");
-  const landscapeAt = flat.indexOf("@container ui-surface (orientation: landscape)");
-  assert.ok(portraitAt > 0 && flat.indexOf("--inventory-selector-layout: compact") > portraitAt &&
-    (landscapeAt < 0 || flat.indexOf("--inventory-selector-layout: compact") < landscapeAt),
+  assert.ok(portraitAt > 0 && flat.indexOf("--inventory-selector-layout: compact") > portraitAt,
     "TK-437.1: compact vertical-column grid applies only in portrait (<=820px), not in landscape");
-  assert.ok(landscapeAt > portraitAt &&
-    flat.slice(landscapeAt).includes(".inventory-selector--slot-left:not([hidden])"),
-    "TK-437.1: landscape at every width mirrors the horizontal row to the left corner when slot-left is selected");
+  // TK-437.2 (review): horizontal-row slot-left mirroring lives in the base rules (above @container game-toolbar) so
+  // both landscape of any width and wide portrait (>820px) match corner-left geometry; portrait compact restores
+  // slot-left's right-side depth track to open leftwards from the right edge.
+  assert.ok(wide.includes(".inventory-selector--slot-left:not([hidden])") && wide.includes("justify-content: flex-start"),
+    "TK-437.2: base horizontal-row rules mirror slot-left to the bottom-left corner for all landscape widths and wide portrait");
+  const portraitBlock = flat.slice(portraitAt);
+  assert.ok(portraitBlock.includes(".inventory-selector--slot-left:not([hidden])) > .game-toolbar__tackle > .game-toolbar__depth { --depth-selector-direction: row-reverse;"),
+    "TK-437.2: portrait compact resets slot-left depth track direction to row-reverse (actions on right)");
+  assert.ok(portraitBlock.includes(".inventory-selector--slot-left:not([hidden])) > .game-toolbar__tackle > .game-toolbar__depth > .depth-selector { left: auto; right: 0;"),
+    "TK-437.2: portrait compact anchors slot-left depth selector to the right edge");
 }
 async function checkPreloadOutcomes() {
   for (const options of [

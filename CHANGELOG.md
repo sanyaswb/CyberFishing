@@ -2,6 +2,11 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.128 - Review before push: wide-portrait left toolbar mirroring and editor rod-removal tab cleanup (TK-437.2, TK-435.1)
+
+- Moved horizontal-row `.inventory-selector--slot-left` mirroring in `toolbar.css` into the base horizontal-row rules (with right-aligned depth-track reset inside portrait `≤820 px` compact), fixing wide portrait screens (`>820 px`) where `corner-left` geometry previously sat in the bottom-right corner and opened off-screen.
+- Updated `InventoryAssemblyEditorRenderer.render()` to detach any active Spine preview and dispose `InventoryEditorTabsRenderer` immediately when switching to `rodRemovalStep` (and deduplicated `InventoryEditorTabsRenderer.render()` cleanup through `dispose()`, including empty-tab renders).
+
 ## v0.52.127 - Inventory selector: enlarge portrait sector artwork within petal borders (TK-438)
 
 - Added per-layout `artSize` in `INVENTORY_SELECTOR_CONFIG`, `InventorySelectorGeometry`, and `InventorySelectorRenderer` instead of sizing every layout by `radius / 4`: portrait `half` petals grow from `0.40` to `0.68` (+70 %) and `arc` from `0.40` to `0.44` while keeping every corner strictly inside the 0.05 petal stroke; `corner`/`corner-left` remain `0.525`.
@@ -43,7 +48,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 
 - Switched header bait/chum circles in `UiAutoSwitchRenderer` to `{ preferLow: true }` (`--low.webp` without forcing full-resolution requests); confirmed `RadioHudIndicator` already uses vector SVG `ui.inventory.radio`.
 - Added `CONFIG.ui.inventorySelector.useLowShortcutIcons` (default `true`, live DevTools switcher under `UI → Селектор інвентарю`), switching radial selector sectors (`InventorySelectorRenderer`) and classic toolbar backpack/keepnet buttons (`InventoryUI`, `KeepnetSectionView`) between `--low.webp` and full images in real time.
-
-## v0.52.118 - Inventory: use compact --low.webp for mini attachment badges (TK-432)
-
-- Added `{ preferLow: true }` to `InventoryDomFactory.image()` so tiny attachment badges (`inventory-attachment-badge` in `inventory-attachments--bottom` and side slots, 26–36 CSS px) load existing `--low.webp` copies directly without triggering `progressive.request` for full 1024 px textures (falling back to full only on error).

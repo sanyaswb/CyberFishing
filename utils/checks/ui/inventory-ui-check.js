@@ -4105,8 +4105,17 @@ class InventoryUiBehaviorCheck {
       type: sandbox.InventoryActionType.CLOSE,
     });
     currentView = this.#editorViewModel();
+    ui.render(currentView);
+    const detachedSocketTab = this.#findAllByClass(ui.rootNode, "inventory-editor-tabs__tab")
+      .find((node) => node.classList.contains("inventory-editor-tabs__tab--socket") &&
+        this.#findAllByClass(node, "inventory-slot__empty-button").length > 0);
+    assert.ok(detachedSocketTab, "editor renders an empty socket tab before rod removal");
     currentView.panel.assembly.rodRemovalStep = "choice";
     ui.render(currentView);
+    const actionsBeforeStaleClick = dispatched.length;
+    detachedSocketTab.click();
+    assert.strictEqual(dispatched.length, actionsBeforeStaleClick,
+      "TK-435.1: entering rodRemovalStep disposes previous editor tab listeners immediately");
     const removal = this.#findByClass(ui.rootNode, "inventory-rod-removal");
     this.#findByClass(removal, "inventory-action--primary").click();
     this.#assertLast(dispatched, {

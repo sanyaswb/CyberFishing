@@ -63,6 +63,8 @@ export class InventoryAssemblyEditorRenderer {
     );
     editor.classList.toggle("inventory-assembly-editor--scrollbar-hidden", !this.#scrollbarEnabled);
     if (model.rodRemovalStep) {
+      this.#assemblyPreviewRenderer?.detach?.();
+      this.#tabsRenderer?.dispose?.();
       editor.appendChild(this.#rodRemovalRenderer.render(model, {
         onChoice: onRodRemovalChoice, onSave: onRodRemovalSave,
       }));
