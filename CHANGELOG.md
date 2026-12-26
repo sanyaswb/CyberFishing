@@ -2,6 +2,10 @@
 
 Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/CHANGELOG_ARCHIVE.md>).
 
+## v0.52.127 - Inventory selector: enlarge portrait sector artwork within petal borders (TK-438)
+
+- Added per-layout `artSize` in `INVENTORY_SELECTOR_CONFIG`, `InventorySelectorGeometry`, and `InventorySelectorRenderer` instead of sizing every layout by `radius / 4`: portrait `half` petals grow from `0.40` to `0.68` (+70 %) and `arc` from `0.40` to `0.44` while keeping every corner strictly inside the 0.05 petal stroke; `corner`/`corner-left` remain `0.525`.
+
 ## v0.52.126 - Toolbar: horizontal row beside corner selector in landscape at any width (TK-437.1)
 
 - Scoped the compact vertical-column toolbar grid in `toolbar.css` to `@container ui-surface (orientation: portrait)` + `@container game-toolbar (max-width: 820px)` so rotated phones under 845 logical px keep action buttons in one horizontal row beside the right-corner selector instead of stacking them on the left edge.
@@ -43,8 +47,3 @@ Latest 10 releases. Older entries: [CHANGELOG_ARCHIVE.md](<D:/dev/cyber fishing/
 ## v0.52.118 - Inventory: use compact --low.webp for mini attachment badges (TK-432)
 
 - Added `{ preferLow: true }` to `InventoryDomFactory.image()` so tiny attachment badges (`inventory-attachment-badge` in `inventory-attachments--bottom` and side slots, 26–36 CSS px) load existing `--low.webp` copies directly without triggering `progressive.request` for full 1024 px textures (falling back to full only on error).
-
-## v0.52.117 - Spine gas mask: atlas-matched -l/-h canvas resolution and lossless PNG thumbnails (TK-431)
-
-- Matched canvas resolution in `SpineAssemblyPreviewRenderer` (`360 px` on `-l` → `720 px` on `-h`, 1:1 with `gasmask--1-h.webp`) and `SpineAssemblyThumbnailCache` (`360 px` on `-l` → `512 px` on `-h`) to the active atlas tier instead of capping `-h` at `192 px` / `384–512 px`.
-- Replaced lossy `toDataURL("image/webp", 0.85)` thumbnail encoding with lossless `canvas.toBlob("image/png")` + `URL.createObjectURL` (with `revokeObjectURL` on upgrade/eviction/`dispose`, in-flight deduplication and PNG DataURL fallback), eliminating double lossy compression while keeping 0 ms/frame at rest.

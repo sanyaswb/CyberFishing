@@ -64,7 +64,31 @@ for (const [layout, sweep] of [["half", 180], ["arc", 120]]) {
   assert.equal(fan.hitTest(0, -fan.centralRadius / 2), -1, `${layout}: the central button is not a petal`);
   assert(fan.contains(0, -fan.radius) && !fan.contains(0, -fan.retentionRadius - 0.05), `${layout}: retention ends above the arc`);
   assert(Math.abs(fan.extent.width - (fan.retentionBox.maxX - fan.retentionBox.minX)) < 1e-12);
+  // TK-438: portrait centred fans (half/arc) size sector artwork to fill each petal while staying inside the 0.025 inner stroke.
+  assert(fan.artSize > fan.radius / 4, `${layout}: portrait artSize (${fan.artSize}) is larger than radius / 4`);
+  const halfArt = fan.artSize / 2;
+  const distToPoly = (points, px, py) => {
+    let best = Infinity;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const ax = points[j].x, ay = points[j].y, dx = points[i].x - ax, dy = points[i].y - ay;
+      const lenSq = dx * dx + dy * dy;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0;
+      best = Math.min(best, Math.hypot(px - (ax + t * dx), py - (ay + t * dy)));
+    }
+    return best;
+  };
+  fan.sectors.forEach((sector, index) => {
+    for (const [dx, dy] of [[-halfArt, -halfArt], [halfArt, -halfArt], [halfArt, halfArt], [-halfArt, halfArt],
+      [0, -halfArt], [0, halfArt], [-halfArt, 0], [halfArt, 0]]) {
+      const px = sector.center.x + dx, py = sector.center.y + dy;
+      assert.equal(fan.hitTest(px, py), index, `${layout} petal ${index}: artwork box stays inside sector`);
+      assert(distToPoly(sector.points, px, py) >= 0.025, `${layout} petal ${index}: artwork stays inside the 0.05 stroke`);
+    }
+  });
 }
+assert(geometries.half.artSize >= 0.65, "TK-438: half portrait fan fills its wide 60° petals");
+assert.equal(geometries.corner.artSize, geometries.corner.radius / 4, "corner keeps its existing artwork size");
+assert.equal(geometries["corner-left"].artSize, geometries["corner-left"].radius / 4, "corner-left keeps its existing artwork size");
 assert.deepEqual(geometries.half.central.box, { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0 }, "half: the open central button is the lower half disk");
 assert(Math.abs(geometries.half.central.center.y + 2 / (3 * Math.PI)) < 1e-12, "half: its symbol sits at the half-disk centroid");
 assert.deepEqual(geometries.arc.central.box, { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 }, "arc: the open central button is the whole disk");
@@ -347,6 +371,11 @@ for (const layout of ["half", "arc", "corner", "corner-left"]) for (const width 
     const fan = geometries[layout];
     s.fire("pointerdown"); s.advance();
     assert.equal(s.view.layout, layout, "the toolbar slot selects the compact fan on opening");
+    const boxW = fan.box.maxX - fan.box.minX, boxH = fan.box.maxY - fan.box.minY;
+    assert.equal(s.view.element.style.getPropertyValue("--inventory-selector-art-width"), `${fan.artSize / boxW * 100}%`,
+      `${layout}: renderer sizes artwork width from geometry.artSize`);
+    assert.equal(s.view.element.style.getPropertyValue("--inventory-selector-art-height"), `${fan.artSize / boxH * 100}%`,
+      `${layout}: renderer sizes artwork height from geometry.artSize`);
     assert(s.view.compact, "the selector knows it opened in the compact slot");
     assert(s.view.element.classList.contains(`inventory-selector--${layout}`));
     s.fire("pointermove", fan.sectors[(index + 1) % 3].center);

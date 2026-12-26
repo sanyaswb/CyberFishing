@@ -8,6 +8,7 @@ export class InventorySelectorGeometry {
     this.layout = layout;
     this.origin = fan.origin;
     this.radius = fan.outerRadius;
+    this.artSize = fan.artSize ?? this.radius / 4;
     this.centralRadius = fan.centralRadius;
     this.innerRadius = fan.centralRadius + config.gap;
     this.retentionRadius = fan.outerRadius + config.highlightDistance + config.gap;

@@ -263,8 +263,8 @@ export class InventorySelectorRenderer {
     root.setProperty("--inventory-selector-box-width", String(width));
     root.setProperty("--inventory-selector-box-height", String(height));
     root.setProperty("--inventory-selector-fan-origin", `${percent(-box.minX, width)} ${percent(-box.minY, height)}`);
-    root.setProperty("--inventory-selector-art-width", percent(geometry.radius / 4, width));
-    root.setProperty("--inventory-selector-art-height", percent(geometry.radius / 4, height));
+    root.setProperty("--inventory-selector-art-width", percent(geometry.artSize, width));
+    root.setProperty("--inventory-selector-art-height", percent(geometry.artSize, height));
     root.setProperty("--inventory-selector-retention-left", String(origin.x + retentionBox.minX));
     root.setProperty("--inventory-selector-retention-top", String(origin.y + retentionBox.minY));
     root.setProperty("--inventory-selector-retention-width", String(retentionBox.maxX - retentionBox.minX));

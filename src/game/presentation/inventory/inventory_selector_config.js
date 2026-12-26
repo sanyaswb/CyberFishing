@@ -13,13 +13,13 @@ export const INVENTORY_SELECTOR_CONFIG = Object.freeze({
   sizeScales: Object.freeze({ 1: 1, 2: 1.35, 3: 1.7 }),
   layouts: Object.freeze({
     corner: Object.freeze({ origin: Object.freeze({ x: 1, y: 1 }), startAngle: 0, endAngle: 90,
-      centralRadius: 1, outerRadius: 2.1, centralDisk: false, reverse: false }),
+      centralRadius: 1, outerRadius: 2.1, artSize: 0.525, centralDisk: false, reverse: false }),
     "corner-left": Object.freeze({ origin: Object.freeze({ x: 0, y: 1 }), startAngle: 90, endAngle: 180,
-      centralRadius: 1, outerRadius: 2.1, centralDisk: false, reverse: true }),
+      centralRadius: 1, outerRadius: 2.1, artSize: 0.525, centralDisk: false, reverse: true }),
     half: Object.freeze({ origin: Object.freeze({ x: 0.5, y: 1 }), startAngle: 0, endAngle: 180,
-      centralRadius: 0.5, outerRadius: 1.6, centralDisk: false, reverse: false }),
+      centralRadius: 0.5, outerRadius: 1.6, artSize: 0.68, centralDisk: false, reverse: false }),
     arc: Object.freeze({ origin: Object.freeze({ x: 0.5, y: 0.5 }), startAngle: 30, endAngle: 150,
-      centralRadius: 0.5, outerRadius: 1.6, centralDisk: true, reverse: false }),
+      centralRadius: 0.5, outerRadius: 1.6, artSize: 0.44, centralDisk: true, reverse: false }),
   }),
   // Compact toolbars: the centred fan's shape, the selector's place and the side of the action column.
   compactLayouts: Object.freeze(["half", "arc"]),
