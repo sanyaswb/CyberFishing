@@ -625,9 +625,14 @@ function checkWideToolbarCss(source) {
     "hidden actions are transparent, hidden and take no input (TK-267)");
   assert.ok(!flat.slice(containerAt).includes(".inventory-selector--open) > .game-toolbar-button"),
     "the compact block does not repeat the open-fan rule");
-  assert.ok(flat.includes("@container game-toolbar (min-width: 821px)") &&
-    flat.slice(flat.indexOf("@container game-toolbar (min-width: 821px)")).includes(".inventory-selector--slot-left:not([hidden])"),
-    "TK-437: wide landscape toolbars mirror to the left corner when slot-left is selected");
+  const portraitAt = flat.indexOf("@container ui-surface (orientation: portrait)");
+  const landscapeAt = flat.indexOf("@container ui-surface (orientation: landscape)");
+  assert.ok(portraitAt > 0 && flat.indexOf("--inventory-selector-layout: compact") > portraitAt &&
+    (landscapeAt < 0 || flat.indexOf("--inventory-selector-layout: compact") < landscapeAt),
+    "TK-437.1: compact vertical-column grid applies only in portrait (<=820px), not in landscape");
+  assert.ok(landscapeAt > portraitAt &&
+    flat.slice(landscapeAt).includes(".inventory-selector--slot-left:not([hidden])"),
+    "TK-437.1: landscape at every width mirrors the horizontal row to the left corner when slot-left is selected");
 }
 async function checkPreloadOutcomes() {
   for (const options of [
